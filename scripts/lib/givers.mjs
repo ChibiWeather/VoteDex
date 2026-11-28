@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DATA, log, readJSON, writeJSON } from "./util.mjs";
+import { tagFor } from "./tags.mjs";
 
 export const SHARDS = 64;
 export const empKey = s => "e:" + s.toUpperCase().replace(/[.,'&]/g, " ").replace(/\b(INC|LLC|LLP|LP|PBC|CORP|CORPORATION|CO|COMPANY|LTD|PLLC|PC|THE)\b/g, "").replace(/\s+/g, " ").trim();
@@ -27,6 +28,10 @@ export function buildGivers(members) {
   // Public contact info from each committee's FEC registration (see contacts.mjs).
   const contacts = readJSON("donors/_contacts.json", {});
   for (const [k, g] of all) { const c = k.startsWith("c:") && contacts[k.slice(2)]; if (c?.w) g.w = c.w; if (c?.a) g.a = c.a; if (c?.f?.length) g.f = c.f; }
+  // Tag and icon per group, also as one small index so member pages can show them in their lists.
+  const index = {};
+  for (const [k, g] of all) { if (!k.startsWith("c:")) continue; const id = k.slice(2), c = contacts[id] || {}; const t = tagFor(g.n, c.o, g.k); if (t) g.t = t; if (c.i) g.i = 1; if (t || c.i) index[id] = [t, c.i ? 1 : 0]; }
+  writeJSON("givers/_tags.json", index);
   const shards = Array.from({ length: SHARDS }, () => ({}));
   for (const [k, g] of all) {
     for (const f of ["pac", "for", "against", "emp"]) if (g[f]) g[f].sort((a, b) => b[1] - a[1]);

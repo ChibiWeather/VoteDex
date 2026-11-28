@@ -72,6 +72,9 @@ select{font:inherit;font-size:16px;margin-top:14px;width:100%;max-width:340px;pa
 .log{display:grid;gap:6px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--panel);border:2px solid var(--line);padding:10px 12px;text-decoration:none}
 .row small{color:var(--mute);font-size:14px;display:block}
+.gico{display:inline-block;vertical-align:-5px;margin-right:6px;border-radius:4px;background:#fff;object-fit:contain}
+h1 .gico{vertical-align:-6px;margin-right:10px}
+.gico.gl{background:var(--line);color:var(--ink);font:700 12px/22px 'Public Sans',sans-serif;text-align:center;width:22px;height:22px}
 .tag{font-family:"Public Sans",sans-serif;font-weight:800;font-size:13px;padding:7px 8px;white-space:nowrap}
 .tag.y{background:var(--ok);color:#06200f}
 .tag.n{background:var(--R);color:#2a0400}
@@ -229,9 +232,13 @@ const pct=(a,b)=>{const v=a/b*100;return v>0&&v<1?"under 1%":Math.round(v)+"%"};
 const empKey=s=>"e:"+s.toUpperCase().replace(/[.,'&]/g," ").replace(/\b(INC|LLC|LLP|LP|PBC|CORP|CORPORATION|CO|COMPANY|LTD|PLLC|PC|THE)\b/g,"").replace(/\s+/g," ").trim();
 const gShard=k=>{let h=5381;for(let i=0;i<k.length;i++)h=(h*33+k.charCodeAt(i))>>>0;return h%64};
 const gLink=k=>"#g-"+encodeURIComponent(k);
+// Issue tag + icon per group (built by scripts/lib/tags.mjs and contacts.mjs).
+let TAGS={};const tagsReady=J("data/givers/_tags.json").then(d=>{TAGS=d||{}});
+const gIcon=(id,name,big)=>{const t=TAGS[id],sz=big?40:22;return t&&t[1]?`<img class="gico" src="${BASE}img/g/${esc(id)}.png" alt="" width="${sz}" height="${sz}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'gico gl',textContent:${JSON.stringify((name||"?").replace(/[^A-Za-z0-9]/g,"").charAt(0)||"?").replace(/"/g,"&quot;")}}))">`:`<span class="gico gl" style="width:${sz}px;height:${sz}px;line-height:${sz}px">${esc((name||"?").replace(/[^A-Za-z0-9]/g,"").charAt(0)||"?")}</span>`};
+const gTag=id=>{const t=TAGS[id];return t&&t[0]?t[0]:""};
 async function giver(key){
   app.innerHTML=`<p class="hint">Loading…</p>`;
-  const d=await J(`data/givers/${gShard(key)}.json`);if(location.hash!==gLink(key)&&decodeURIComponent(location.hash)!=="#g-"+key)return;
+  const[d]=await Promise.all([J(`data/givers/${gShard(key)}.json`),tagsReady]);if(location.hash!==gLink(key)&&decodeURIComponent(location.hash)!=="#g-"+key)return;
   const g=d&&d[key];if(!g){app.innerHTML=`<h1>Not found</h1><p class="hint">We don't have records for this donor yet.</p>`;return}
   const isEmp=key.startsWith("e:"),id=isEmp?"":key.slice(2);
   const kind=isEmp?"Employer":g.k==="group"?"Outside group":KIND[g.k]||"PAC";
@@ -239,7 +246,7 @@ async function giver(key){
   const row=(note)=>([mid,t,x],i)=>`<a class="row" href="#m-${esc(mid)}" style="color:inherit;text-decoration:none"><span>${i+1}. ${who(mid)}${note?`<small>${note(x)}</small>`:""}</span><span class="tag o" style="color:var(--y)">${money(t)}</span></a>`;
   const split=list=>{const by={D:0,R:0,I:0};for(const[mid,t]of list){const m=byId[mid];by[m&&by[m.p]!=null?m.p:"I"]+=t}const tot=by.D+by.R+by.I;return tot?`<p class="hint" style="margin:6px 0">${money(tot)} to ${list.length} member${list.length===1?"":"s"}: <b style="color:var(--D)">${money(by.D)} Democrats</b> · <b style="color:var(--R)">${money(by.R)} Republicans</b>${by.I?` · ${money(by.I)} others`:""}</p>`:""};
   const sec=(title,list,note,n=10)=>list&&list.length?`<h2>${title}</h2>${split(list)}${seeAll(list,row(note),n)}`:"";
-  app.innerHTML=`<h1>${esc(g.n)}</h1><p class="hint">${esc(kind)}${isEmp?". These are gifts from people who work here, not from the company itself. Companies can't give to candidates directly.":""}</p>
+  app.innerHTML=`<h1>${isEmp?"":gIcon(id,g.n,true)}${esc(g.n)}</h1><p class="hint">${g.t?`<b style="color:var(--ink)">${esc(g.t)}</b> · `:""}${esc(kind)}${isEmp?". These are gifts from people who work here, not from the company itself. Companies can't give to candidates directly.":""}</p>
   ${sec(isEmp?"PEOPLE WHO WORK HERE GAVE TO":"GAVE TO",isEmp?g.emp:g.pac,isEmp?(c=>`${c} gift${c===1?"":"s"}`):(p=>p?"Mostly money from individual donors passed through this PAC":""))}
   ${sec("SPENT TO HELP",g.for,null,5)}${sec("SPENT AGAINST",g.against,null,5)}
   <p class="hint" style="font-size:14px;margin-top:14px">Counts current members of Congress who have this among their top donors (top 50 employers, top 60 PACs) in their latest campaign. Candidates who aren't in Congress, and smaller amounts, are in the full FEC records.</p>
@@ -250,8 +257,8 @@ async function giver(key){
 const fecC=id=>`https://www.fec.gov/data/committee/${esc(id)}/`;
 function seeAll(rows,row,n=5){const top=rows.slice(0,n),rest=rows.slice(n);return`<div class="log">${top.map(row).join("")}</div>${rest.length?`<details class="more"><summary class="btn">SEE ALL ${rows.length} ›</summary><div class="log" style="margin-top:10px">${rest.map((x,i)=>row(x,i+n)).join("")}</div></details>`:""}`}
 function moneyMore(dn){if(!dn.pacs)return`<p class="hint" style="font-size:14px">PAC names and outside spending fill in on the next data runs.</p>`;
-  const pacRow=([nm,t,c,k,id,pass],i)=>`<div class="row"><span>${i+1}. <a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a><small>${[KIND[k],pass?"Mostly money from individual donors passed through this PAC":"",c+" payment"+(c===1?"":"s")].filter(Boolean).join(" · ")}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
-  const o=dn.outside||{for:[],against:[]},oRow=([nm,t,id],i)=>`<div class="row"><span>${i+1}. <a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
+  const pacRow=([nm,t,c,k,id,pass],i)=>`<div class="row"><span>${i+1}. ${gIcon(id,nm)}<a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a><small>${[gTag(id)||KIND[k],pass?"Mostly money from individual donors passed through this PAC":"",c+" payment"+(c===1?"":"s")].filter(Boolean).join(" · ")}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
+  const o=dn.outside||{for:[],against:[]},oRow=([nm,t,id],i)=>`<div class="row"><span>${i+1}. ${gIcon(id,nm)}<a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a>${gTag(id)?`<small>${esc(gTag(id))}</small>`:""}</span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
   const sum=a=>a.reduce((s,x)=>s+x[1],0);
   return`<h2>TOP PACS AND GROUPS</h2>${dn.pacs.length?seeAll(dn.pacs,pacRow):`<div class="empty">No PAC money filed for this campaign yet.</div>`}
   <p class="hint" style="font-size:14px;margin-top:8px">Money sent straight to the campaign by PACs, party committees and other politicians' PACs.${dn.jfc?` Another ${money(dn.jfc)} came through joint fundraising with other candidates.`:""} When one PAC's total is far above the $5,000 per election a PAC may give, the rest is individual donors' money the PAC collected and passed on.</p>
@@ -459,7 +466,7 @@ function state(s){
 async function member(id){
   const m=byId[id];if(!m){app.innerHTML="<p>Not found.</p>";return}
   app.innerHTML=`<p class="hint">Loading…</p>`;
-  const[map,dn]=await Promise.all([mVotes(id),donorsOf(id)]);if(location.hash!=="#m-"+id)return;
+  const[map,dn]=await Promise.all([mVotes(id),donorsOf(id),tagsReady]);if(location.hash!=="#m-"+id)return;
   const vs=Object.entries(map).map(([vid,k])=>({v:VI[vid],k})).filter(x=>x.v).sort((a,b)=>b.v.date.localeCompare(a.v.date)||b.v.id.localeCompare(a.v.id));
   const key=vs.filter(x=>x.v.big||x.v.bill);
   const wp=withParty(m,map),st=STATS[id];
