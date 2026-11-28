@@ -48,8 +48,9 @@ export async function refreshContacts(members, key, { budget = 150 } = {}) {
   const due = [...total].filter(([id]) => !cache[id] || Date.now() - new Date(cache[id].at) > MAX_AGE || (outside.has(id) && cache[id].fv !== 2)).sort((a, b) => b[1] - a[1]).map(([id]) => id);
   setBudget(HOST, budget, 1200);
   let done = 0;
+  const reserve = Math.ceil(total.size / 100) + 1; // keep enough for the organization-type lookups below
   for (const id of due) {
-    if (budgetLeft(HOST) < 1) break;
+    if (budgetLeft(HOST) < reserve + 2) break;
     try {
       const r = (await get(`${API}/committee/${id}/?api_key=${key}`)).results?.[0] || {};
       const zip = (r.zip || "").slice(0, 5);
