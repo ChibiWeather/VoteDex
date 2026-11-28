@@ -9,6 +9,7 @@ import { refreshStates } from "./lib/states.mjs";
 import { refreshPortraits } from "./lib/portraits.mjs";
 import { buildZips } from "./lib/zips.mjs";
 import { buildGivers } from "./lib/givers.mjs";
+import { refreshContacts } from "./lib/contacts.mjs";
 
 const key = process.env.DATA_GOV_API_KEY || "";
 const osKey = process.env.OPENSTATES_API_KEY || "";
@@ -36,6 +37,7 @@ else voteInfo = buildVoteFiles(members);
 
 if (want("bills")) { try { await refreshBills(members, voteInfo, key); if (key) stamp("bills"); } catch (e) { log(`bills failed: ${e.message}`); } }
 if (want("donors")) { try { await refreshDonors(members, key); if (key) stamp("donors"); } catch (e) { log(`donors failed: ${e.message}`); } }
+if (want("contacts")) { try { await refreshContacts(members, key, { budget: only.has("contacts") ? 800 : 150 }); } catch (e) { log(`contacts failed: ${e.message}`); } }
 // Cheap and local: who else each donor funds, rebuilt from the donor files every run.
 try { buildGivers(members); } catch (e) { log(`givers failed: ${e.message}`); }
 if (want("portraits")) { try { await refreshPortraits(members); } catch (e) { log(`portraits failed: ${e.message}`); } }

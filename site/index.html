@@ -242,6 +242,8 @@ async function giver(key){
   ${sec(isEmp?"PEOPLE WHO WORK HERE GAVE TO":"GAVE TO",isEmp?g.emp:g.pac,isEmp?(c=>`${c} gift${c===1?"":"s"}`):(p=>p?"Mostly money from individual donors passed through this PAC":""))}
   ${sec("SPENT TO HELP",g.for,null,5)}${sec("SPENT AGAINST",g.against,null,5)}
   <p class="hint" style="font-size:14px;margin-top:14px">Counts current members of Congress who have this among their top donors (top 50 employers, top 60 PACs) in their latest campaign. Candidates who aren't in Congress, and smaller amounts, are in the full FEC records.</p>
+  ${g.f&&g.f.length?`<h2>WHO FUNDS THIS GROUP</h2>${seeAll(g.f,([n,t,ind],i)=>`<div class="row"><span>${i+1}. ${esc(n)}<small>${ind?"Person":"Organization"}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`,5)}<p class="hint" style="font-size:14px;margin-top:8px">Its largest reported donors over the last two campaigns, from its FEC filings.</p>`:""}
+  ${g.w||g.a?`<h2>CONTACT</h2><div class="links">${g.w?`<a href="${esc(g.w)}" rel="noopener">${esc(g.w.replace(/^https:\/\//,""))} ↗</a>`:""}</div>${g.a?`<p class="hint" style="margin-top:8px">Mailing address: ${esc(g.a)}</p>`:""}<p class="hint" style="font-size:14px">From the group's own FEC registration.</p>`:""}
   <div class="links">${id?`<a href="${fecC(id)}">Full FEC records ↗</a>`:`<a href="https://www.fec.gov/data/receipts/individual-contributions/?contributor_employer=${encodeURIComponent(g.n)}">Full FEC records ↗</a>`}</div>`;
 }
 const fecC=id=>`https://www.fec.gov/data/committee/${esc(id)}/`;

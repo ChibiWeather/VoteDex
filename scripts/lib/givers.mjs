@@ -24,6 +24,9 @@ export function buildGivers(members) {
     for (const [n, t, id] of d.outside?.against || []) if (id) push(at("c:" + id, n, "group"), "against", [m.id, t]);
     for (const [n, t, c] of d.employers || []) push(at(empKey(n), n, "emp"), "emp", [m.id, t, c]);
   }
+  // Public contact info from each committee's FEC registration (see contacts.mjs).
+  const contacts = readJSON("donors/_contacts.json", {});
+  for (const [k, g] of all) { const c = k.startsWith("c:") && contacts[k.slice(2)]; if (c?.w) g.w = c.w; if (c?.a) g.a = c.a; if (c?.f?.length) g.f = c.f; }
   const shards = Array.from({ length: SHARDS }, () => ({}));
   for (const [k, g] of all) {
     for (const f of ["pac", "for", "against", "emp"]) if (g[f]) g[f].sort((a, b) => b[1] - a[1]);
