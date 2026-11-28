@@ -4,7 +4,7 @@
 // Untagged when neither says anything clear. Keep rules narrow: a wrong tag is worse than none.
 const RULES = [
   [/\b(AGAINST|REJECT)\b.*\bAIPAC\b/, "Opposes AIPAC"],
-  [/\bJ STREET\b/, "Pro-Israel, pro-peace group"],
+  [/\bJ STREET\b/, "Two-state solution group"],
   [/AMERICAN ISRAEL PUBLIC AFFAIRS|UNITED DEMOCRACY PROJECT|\bNORPAC\b|PRO-ISRAEL|FRIENDS OF ISRAEL|MAJORITY FOR ISRAEL|\bU\.?\s?S\.? ISRAEL\b|AMERICANS FOR ISRAEL|DEFENDERS OF ISRAEL|ALLIES (OF|FOR) ISRAEL|CHRISTIANS FOR ISRAEL|DEMOCRATS FOR ISRAEL/, "Pro-Israel group"],
   [/NATIONAL RIFLE ASSOCIATION|GUN OWNERS OF AMERICA|SECOND AMENDMENT|NATIONAL SHOOTING SPORTS|SAFARI CLUB/, "Gun rights"],
   [/EVERYTOWN|GIFFORDS|\bBRADY\b|MOMS DEMAND/, "Gun safety"],
