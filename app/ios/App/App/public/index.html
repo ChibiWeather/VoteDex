@@ -43,7 +43,9 @@ main{padding-block:8px 40px}
 h1{font-family:"Press Start 2P",monospace;font-size:clamp(20px,5vw,34px);line-height:1.25;margin:10px 0 8px;font-weight:400}
 h2{font-family:"Press Start 2P",monospace;font-size:12px;color:var(--y);margin:26px 0 10px;font-weight:400}
 .hint{color:var(--mute);margin:0 0 10px}
-.map canvas{display:block;margin:0 auto;touch-action:manipulation}
+.map canvas{display:block;margin:0 auto;touch-action:pan-x pan-y}
+.mapz{position:relative}.map{overflow:auto;max-height:75vh;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}.map.zoomed canvas{margin:0}
+.zb{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:6px}.zb .hint{margin:0 auto 0 0;font-size:13px}.zb .nav{background:var(--bg);font-size:14px;width:38px;height:38px;padding:0;cursor:pointer;color:var(--ink)}
 select{font:inherit;font-size:16px;margin-top:14px;width:100%;max-width:340px;padding:10px;background:var(--panel);color:var(--ink);border:2px solid var(--line)}
 .key{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:8px}
 .key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
@@ -451,15 +453,17 @@ function home(){
   const fills={};Object.keys(SN).forEach(s=>fills[s]=stateFill(s));
   let X0=1e9,Y0=1e9,X1=0,Y1=0;GRID.rows.forEach((r,y)=>{for(let x=0;x<GRID.W;x++)if(r.slice(x*2,x*2+2)!==".."){X0=Math.min(X0,x);X1=Math.max(X1,x);Y0=Math.min(Y0,y);Y1=Math.max(Y1,y)}});
   const CW=X1-X0+1,CH=Y1-Y0+1,me=store.home;
-  app.innerHTML=`<h1>Tap your state</h1><div class="map"><canvas id="cv" role="img" aria-label="Map of the United States"></canvas></div>
+  app.innerHTML=`<h1>Tap your state</h1><div class="mapz"><div class="map" id="mapbox"><canvas id="cv" role="img" aria-label="Map of the United States"></canvas></div>
+  <div class="zb"><span class="hint">Pinch or use + to zoom in</span><button class="nav px" id="zin" aria-label="Zoom in">+</button><button class="nav px" id="zout" aria-label="Zoom out">−</button></div></div>
   <div class="key"><span><i style="background:var(--D)"></i>2 Dem senators</span><span><i style="background:var(--R)"></i>2 GOP senators</span><span><i class="split"></i>Split</span><span><i style="background:var(--I)"></i>Has an independent</span>${me?`<span><i style="background:var(--y)"></i>Your state</span>`:""}</div>
-  <select id="pick" aria-label="Or pick a state"><option value="">Or pick from a list</option>${Object.entries(SN).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>`;
+  <select id="pick" aria-label="Or pick a state"><option value="">Or pick from a list</option>${Object.entries(SN).sort((a,b)=>a[1].localeCompare(b[1])).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>
+  ${me&&SN[me]?`<a class="btn" style="display:block;margin-top:18px;text-align:center" href="#s-${me}">MY STATE: ${esc(SN[me].toUpperCase())} ›</a>`:`<a class="btn" style="display:block;margin-top:18px;text-align:center" href="#ballot">FIND MY STATE BY ZIP ›</a>`}`;
   document.getElementById("pick").onchange=e=>{if(e.target.value)location.hash="s-"+e.target.value};
   const cv=document.getElementById("cv"),wrap=cv.parentElement,cs=getComputedStyle(document.documentElement),col=v=>cs.getPropertyValue(v).trim();
   const C={D:col("--D"),R:col("--R"),I:col("--I"),y:col("--y"),bg:col("--bg")};
   const at=(x,y)=>{const r=GRID.rows[y];if(!r||x<0||x>=GRID.W)return"..";return r.slice(x*2,x*2+2)};
-  let hov="",px=4;
-  const draw=()=>{const dpr=devicePixelRatio||1;px=Math.min(12,wrap.clientWidth/CW);const w=Math.floor(CW*px),h=Math.floor(CH*px);cv.width=w*dpr;cv.height=h*dpr;cv.style.width=w+"px";cv.style.height=h+"px";
+  let hov="",px=4,Z=1;const box=document.getElementById("mapbox");
+  const draw=()=>{const dpr=devicePixelRatio||1;px=Math.min(12,box.clientWidth/CW)*Z;const w=Math.floor(CW*px),h=Math.floor(CH*px);cv.width=w*dpr;cv.height=h*dpr;cv.style.width=w+"px";cv.style.height=h+"px";
     const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);const E=v=>Math.round(v*dpr)/dpr;
     for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const s=at(x+X0,y+Y0);if(s==="..")continue;let f=fills[s];
       f=s===hov?C.y:f==="split"?((x+y)%2?C.D:C.R):f.startsWith("var")?C[f.slice(6,7)]:f;g.fillStyle=f;g.fillRect(E(x*px),E(y*px),E((x+1)*px)-E(x*px),E((y+1)*px)-E(y*px))}
@@ -477,8 +481,23 @@ function home(){
     let s=at(x+X0,y+Y0);if(s!=="..")return s;for(let k=1;k<=2;k++)for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){s=at(x+X0+dx*k,y+Y0+dy*k);if(s!=="..")return s}return""};
   cv.onpointermove=e=>{const s=cell(e);if(s!==hov){hov=s;cv.style.cursor=s?"pointer":"default";draw()}};
   cv.onpointerleave=()=>{hov="";draw()};
-  cv.onclick=e=>{const s=cell(e);if(s)location.hash="s-"+s};
-  const mapRO=new ResizeObserver(draw);mapRO.observe(wrap);
+  cv.onclick=e=>{if(Date.now()-pinchEnd<400)return;const s=cell(e);if(s)location.hash="s-"+s};
+  const mapRO=new ResizeObserver(draw);mapRO.observe(box);
+  // Zoom: + and − buttons, or pinch with two fingers. Drag to move around when zoomed in.
+  const zoomTo=(z,cx,cy)=>{z=Math.max(1,Math.min(5,z));if(z===Z)return;const r=box.getBoundingClientRect();
+    cx=cx==null?r.width/2:cx-r.left;cy=cy==null?r.height/2:cy-r.top;const fx=(box.scrollLeft+cx)/Z,fy=(box.scrollTop+cy)/Z;
+    Z=z;draw();box.scrollLeft=fx*Z-cx;box.scrollTop=fy*Z-cy;box.classList.toggle("zoomed",Z>1)};
+  document.getElementById("zin").onclick=()=>zoomTo(Z*1.6);document.getElementById("zout").onclick=()=>zoomTo(Z/1.6);
+  const pts=new Map();let pinch0=0,z0=1,pinchEnd=0;
+  const dist=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+  box.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2){pinch0=dist();z0=Z}});
+  box.addEventListener("pointermove",e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2&&pinch0){const[a,b]=[...pts.values()];zoomTo(z0*dist()/pinch0,(a.x+b.x)/2,(a.y+b.y)/2)}});
+  const up=e=>{if(pts.delete(e.pointerId)&&pinch0&&pts.size<2){pinch0=0;pinchEnd=Date.now()}};
+  box.addEventListener("pointerup",up);box.addEventListener("pointercancel",up);
+  // When zoomed in, a mouse drag pans the map (touch scrolls natively).
+  let drag=null;box.addEventListener("mousedown",e=>{if(Z>1)drag={x:e.clientX,y:e.clientY,l:box.scrollLeft,t:box.scrollTop,moved:false}});
+  addEventListener("mousemove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;box.scrollLeft=drag.l-dx;box.scrollTop=drag.t-dy});
+  addEventListener("mouseup",()=>{if(drag&&drag.moved)pinchEnd=Date.now();drag=null});
 }
 const tile=m=>`<a class="pl" href="#m-${esc(m.id)}"><span class="num">${esc(jersey(m))}</span>${ava(m)}<b>${esc(m.n)}</b></a>`;
 function state(s){
