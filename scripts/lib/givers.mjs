@@ -32,6 +32,16 @@ export function buildGivers(members) {
   const index = {};
   for (const [k, g] of all) { if (!k.startsWith("c:")) continue; const id = k.slice(2), c = contacts[id] || {}; const t = tagFor(g.n, c.o, g.k); if (t) g.t = t; if (c.i) g.i = 1; if (t || c.i) index[id] = [t, c.i ? 1 : 0]; }
   writeJSON("givers/_tags.json", index);
+  // Directory of every group, for the Groups tab: [id, name, tag, icon, gave, spent for, spent against, members, kind]
+  const sum = a => Math.round((a || []).reduce((t, x) => t + x[1], 0));
+  const directory = [];
+  for (const [k, g] of all) {
+    if (!k.startsWith("c:")) continue;
+    const ms = new Set([...(g.pac || []), ...(g.for || []), ...(g.against || [])].map(x => x[0]));
+    directory.push([k.slice(2), g.n, g.t || "", g.i ? 1 : 0, sum(g.pac), sum(g.for), sum(g.against), ms.size, g.k]);
+  }
+  directory.sort((a, b) => (b[4] + b[5] + b[6]) - (a[4] + a[5] + a[6]));
+  writeJSON("givers/_groups.json", directory);
   const shards = Array.from({ length: SHARDS }, () => ({}));
   for (const [k, g] of all) {
     for (const f of ["pac", "for", "against", "emp"]) if (g[f]) g[f].sort((a, b) => b[1] - a[1]);

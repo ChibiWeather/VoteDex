@@ -130,7 +130,7 @@ footer{color:var(--mute);font-size:13px;padding-block:6px 28px}
 @media(max-width:480px){.roster{grid-template-columns:repeat(2,minmax(0,1fr))}.card .top{padding:12px;gap:10px}.card .top .ava{width:80px;height:98px}}
 </style>
 </head><body>
-<div class="wrap"><header><a class="logo px" href="#">VOTEDEX</a><nav><a class="nav px" id="nmap" href="#">MAP</a><a class="nav px" id="nbal" href="#ballot">BALLOT</a><a class="nav px" id="nupd" href="#updates">UPDATES</a></nav></header></div>
+<div class="wrap"><header><a class="logo px" href="#">VOTEDEX</a><nav><a class="nav px" id="nmap" href="#">MAP</a><a class="nav px" id="nbal" href="#ballot">BALLOT</a><a class="nav px" id="nupd" href="#updates">UPDATES</a><a class="nav px" id="ngrp" href="#groups">PACS</a></nav></header></div>
 <div class="wrap"><button class="bk px" id="bk" type="button" hidden>‹ BACK</button></div>
 <main class="wrap" id="app"><p class="hint">Loading…</p></main>
 <footer class="wrap" id="foot">Loading… · <a href="privacy.html">Privacy</a></footer>
@@ -235,6 +235,30 @@ const gLink=k=>"#g-"+encodeURIComponent(k);
 let TAGS={};const tagsReady=J("data/givers/_tags.json").then(d=>{TAGS=d||{}});
 const gIcon=(id,name,big)=>{const t=TAGS[id],sz=big?40:22;return t&&t[1]?`<img class="gico" src="${BASE}img/g/${esc(id)}.png" alt="" width="${sz}" height="${sz}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'gico gl',textContent:${JSON.stringify((name||"?").replace(/[^A-Za-z0-9]/g,"").charAt(0)||"?").replace(/"/g,"&quot;")}}))">`:`<span class="gico gl" style="width:${sz}px;height:${sz}px;line-height:${sz}px">${esc((name||"?").replace(/[^A-Za-z0-9]/g,"").charAt(0)||"?")}</span>`};
 const gTag=id=>{const t=TAGS[id];return t&&t[0]?t[0]:""};
+// Groups tab: search PACs and outside groups by name, or browse them by issue.
+let GROUPS=null;const groupsP=()=>GROUPS?Promise.resolve(GROUPS):J("data/givers/_groups.json").then(d=>GROUPS=d||[]);
+const gRow=([id,n,t,ic,gave,hf,ag,nm])=>{const bits=[t,gave?`Gave ${money(gave)} to ${nm} member${nm===1?"":"s"}`:"",hf?`Spent ${money(hf)} to help`:"",ag?`${money(ag)} against`:""].filter(Boolean);
+  return`<a class="row" href="${gLink("c:"+id)}" style="color:inherit"><span>${gIcon(id,n)}${esc(n)}<small>${esc(bits.join(" · "))}</small></span><span class="tag o" style="color:var(--y)">${money(gave+hf+ag)}</span></a>`};
+async function groups(tag){
+  app.innerHTML=`<p class="hint">Loading…</p>`;
+  const all=await groupsP();await tagsReady;
+  if(tag!==undefined){if(location.hash!=="#t-"+encodeURIComponent(tag))return;const list=all.filter(g=>(g[2]||"Not labeled")===tag);
+    app.innerHTML=`<h1>${esc(tag)}</h1><p class="hint">${list.length} group${list.length===1?"":"s"} that gave to or spent on current members of Congress, biggest first.</p>${list.length?seeAll(list,gRow,25):`<div class="empty">None yet.</div>`}`;return}
+  if(location.hash!=="#groups")return;
+  const counts={};for(const g of all){const t=g[2]||"Not labeled";counts[t]=(counts[t]||0)+1}
+  const tags=Object.keys(counts).filter(t=>t!=="Not labeled").sort((a,b)=>counts[b]-counts[a]).concat(counts["Not labeled"]?["Not labeled"]:[]);
+  app.innerHTML=`<h1>PACs and groups</h1><p class="hint">Every PAC, party committee and outside group that gave to or spent on current members of Congress.</p>
+  <form class="addr" id="gsf" onsubmit="return false"><input id="gs" placeholder="Search by name, like NRA or AIPAC" autocomplete="off"></form>
+  <div id="gres"></div>
+  <div id="gbrowse"><h2>BROWSE BY ISSUE</h2><div class="chips" style="display:flex;flex-wrap:wrap;gap:8px">${tags.map(t=>`<a class="btn" style="font-size:14px;padding:8px 12px;font-family:'Public Sans',sans-serif;text-transform:none" href="#t-${encodeURIComponent(t)}">${esc(t)} <span class="hint" style="margin:0">${counts[t]}</span></a>`).join("")}</div>
+  <p class="hint" style="font-size:14px;margin-top:10px">Labels come from the group's name or the type of organization it reports to the FEC. Groups with no clear label are under "Not labeled".</p>
+  <h2>BIGGEST GROUPS</h2>${seeAll(all.slice(0,100),gRow,10)}</div>`;
+  const inp=document.getElementById("gs"),res=document.getElementById("gres"),br=document.getElementById("gbrowse");
+  // Short names people use for big groups
+  const ALIAS={NRA:"NATIONAL RIFLE",AIPAC:"AMERICAN ISRAEL PUBLIC AFFAIRS",UDP:"UNITED DEMOCRACY PROJECT",SEIU:"SERVICE EMPLOYEES",AFT:"AMERICAN FEDERATION OF TEACHERS",NEA:"NATIONAL EDUCATION ASSOCIATION",IBEW:"ELECTRICAL WORKERS",UAW:"AUTO",NAR:"NATIONAL ASSOCIATION OF REALTORS",SBA:"SUSAN B"};
+  inp.oninput=()=>{const q=inp.value.trim().toUpperCase();if(!q){res.innerHTML="";br.hidden=false;return}br.hidden=true;
+    const qs=[q,ALIAS[q]].filter(Boolean),hit=all.filter(g=>{const n=g[1].toUpperCase();return qs.some(x=>n.includes(x))});
+    res.innerHTML=hit.length?`<h2>${hit.length} MATCH${hit.length===1?"":"ES"}</h2><div class="log">${hit.slice(0,50).map(gRow).join("")}</div>${hit.length>50?`<p class="hint">Showing the 50 biggest. Type more of the name to narrow it down.</p>`:""}`:`<div class="empty" style="margin-top:12px">No group by that name gave to or spent on current members.</div>`}};
 async function giver(key){
   app.innerHTML=`<p class="hint">Loading…</p>`;
   const[d]=await Promise.all([J(`data/givers/${gShard(key)}.json`),tagsReady]);if(location.hash!==gLink(key)&&decodeURIComponent(location.hash)!=="#g-"+key)return;
@@ -579,11 +603,11 @@ async function updates(){
 // Back button: steps back through pages viewed in this visit, or up to the parent page.
 const navStack=[location.hash];
 addEventListener("hashchange",()=>{const h=location.hash;if(navStack.length>1&&navStack[navStack.length-2]===h)navStack.pop();else navStack.push(h)});
-function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#ballot";return"#"}
+function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#ballot";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";return"#"}
 document.getElementById("bk").onclick=()=>{if(navStack.length>1)history.back();else location.hash=parentOf(location.hash)};
 const _wc=()=>setTimeout(wireContact,0);
-function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="updates";document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates");document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");
-  if(h==="ballot")ballot();else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="updates"||h==="groups";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates"&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");
+  if(h==="ballot")ballot();else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
 Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json"),J("data/member_stats.json"),J("data/bills.json"),J("data/portraits.json"),cloudPull()]).then(async([d,vx,meta,stats,bl,pt])=>{PORT=new Set(pt||[]);
   if(!d)throw new Error("members");
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));
