@@ -25,7 +25,7 @@ header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:16p
 body{padding-bottom:env(safe-area-inset-bottom,0px)}
 .logo{font-size:clamp(14px,3.4vw,18px);text-decoration:none;color:var(--y)}
 nav{margin-left:auto;display:flex;gap:6px}
-.nav{font-size:10px;text-decoration:none;padding:9px 10px;border:2px solid var(--line)}
+.nav{font-size:10px;text-decoration:none;padding:9px 8px;border:2px solid var(--line)}
 .nav.on{border-color:var(--y);color:var(--y)}
 .vbtn{font-family:"Public Sans",sans-serif;font-weight:800;font-size:15px;padding:12px 16px;border:2px solid var(--line);background:var(--bg);min-width:72px}
 .vbtn.on.y{background:var(--ok);color:#06200f;border-color:var(--ok)}
@@ -132,7 +132,7 @@ footer{color:var(--mute);font-size:13px;padding-block:6px 28px}
 @media(max-width:480px){.roster{grid-template-columns:repeat(2,minmax(0,1fr))}.card .top{padding:12px;gap:10px}.card .top .ava{width:80px;height:98px}}
 </style>
 </head><body>
-<div class="wrap"><header><a class="logo px" href="#">VOTEDEX</a><nav><a class="nav px" id="nmap" href="#">MAP</a><a class="nav px" id="nbal" href="#ballot">BALLOT</a><a class="nav px" id="nupd" href="#updates">UPDATES</a><a class="nav px" id="ngrp" href="#groups">PACS</a></nav></header></div>
+<div class="wrap"><header><a class="logo px" href="#">VOTEDEX</a><nav><a class="nav px" id="nmap" href="#">MAP</a><a class="nav px" id="nbal" href="#ballot">REPS</a><a class="nav px" id="nvote" href="#vote">VOTE</a><a class="nav px" id="nupd" href="#updates">UPDATES</a><a class="nav px" id="ngrp" href="#groups">PACS</a></nav></header></div>
 <div class="wrap"><button class="bk px" id="bk" type="button" hidden>‹ BACK</button></div>
 <main class="wrap" id="app"><p class="hint">Loading…</p></main>
 <footer class="wrap" id="foot">Loading… · <a href="privacy.html">Privacy</a></footer>
@@ -339,7 +339,7 @@ function finalVote(m,billId){const f=finalOf(m,BVR[billId]);return f?(f.k==="Y"?
 function agree(m){let a=0,n=0;BILLS.forEach(b=>{const u=store.v[b.id];if(!u)return;const fv=finalVote(m,b.id);if(!fv)return;n++;if((fv==="Yea")===(u==="Y"))a++});return{a,n}}
 const vbtns=b=>`<span class="vb" data-b="${b.id}"><button class="vbtn y ${store.v[b.id]==="Y"?"on":""}" data-v="Y">YES</button><button class="vbtn n ${store.v[b.id]==="N"?"on":""}" data-v="N">NO</button></span>`;
 function wireVotes(after){app.querySelectorAll(".vb").forEach(w=>w.querySelectorAll("button").forEach(bt=>bt.onclick=()=>{const id=w.dataset.b,v=bt.dataset.v;if(store.v[id]===v)delete store.v[id];else store.v[id]=v;save();after()}))}
-function scoreRow(m){const{a,n}=agree(m);return`<a class="pl" href="#m-${esc(m.id)}"><span class="num">${esc(jersey(m))}</span>${ava(m)}<b>${esc(m.n)}</b><span class="pct">${n?a+"/"+n:"—"}</span><small>${n?"agree with you":"no shared votes yet"}</small></a>`}
+function scoreRow(m){const{a,n}=agree(m);return`<a class="pl" href="#a-${esc(m.id)}"><span class="num">${esc(jersey(m))}</span>${ava(m)}<b>${esc(m.n)}</b><span class="pct">${n?a+"/"+n:"—"}</span><small>${n?"agree with you":"no shared votes yet"}</small></a>`}
 function delegation(s){return M.filter(m=>m.s===s).sort((a,b)=>(a.c===b.c?(a.d||0)-(b.d||0):a.c==="s"?-1:1))}
 
 // ---- state legislatures (Open States) ----
@@ -431,22 +431,45 @@ const topicChips=()=>`<div class="chips">${ALLT.map(t=>`<button class="chip2 tp 
 function wireTopics(after){app.querySelectorAll(".tp").forEach(b=>b.onclick=()=>{const t=b.dataset.t,a=store.topics||[];store.topics=a.includes(t)?a.filter(x=>x!==t):a.concat(t);save();after()})}
 const follows=bid=>!(store.topics||[]).length||billTopics(bid).some(t=>store.topics.includes(t));
 function ballot(){
-  const s=store.home,voted=Object.keys(store.v).length;
-  if(!s){app.innerHTML=`<h1>How would you vote?</h1><p class="hint">Find your reps, then vote on each bill and see who agrees with you.</p>
-   ${findForm()}
-   `;
-   wireReps();return}
-  const del=delegation(s);
-  app.innerHTML=`<h1>How would you vote?</h1><p class="hint">${esc(SN[s])} · ${voted} of ${BILLS.length} voted · <a href="#" id="chg">change ZIP</a> · <a href="#" id="clr">reset</a></p>
+  const s=store.home;
+  if(!s){app.innerHTML=`<h1>Your reps</h1><p class="hint">Type your ZIP code to see who represents you in Congress and in your state.</p>
+   ${findForm()}`;wireReps();return}
+  app.innerHTML=`<h1>Your reps</h1><p class="hint">${esc(SN[s])} · <a href="#" id="chg">change ZIP</a></p>
   ${myReps()}
-  <h2>DO THEY AGREE WITH YOU?</h2><div class="score">${del.map(scoreRow).join("")}</div>
-  <p class="hint" style="font-size:14px;margin-top:10px">Scores use each member's final Yes or No vote on the bill, from the official House and Senate roll calls.</p>
-  <h2>TOPICS I FOLLOW</h2>${topicChips()}
-  <h2>THE BILLS</h2><div class="log">${BILLS.filter(b=>follows(b.id)).map(b=>`<div class="ballot"><div><div class="t">${esc(b.short)}</div><div class="hint" style="margin:4px 0 0">${esc(b.one)}</div></div><div class="vb-wrap" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${vbtns(b)}<a href="#b-${b.id}" style="margin-left:auto">Read more ›</a></div></div>`).join("")}</div>`;
+  <a class="btn" style="display:block;margin-top:22px;text-align:center" href="#vote">HOW WOULD YOU VOTE? ›</a>`;
   document.getElementById("chg").onclick=e=>{e.preventDefault();store.home="";store.me={};save();ballot()};
-  document.getElementById("clr").onclick=e=>{e.preventDefault();store.v={};save();ballot()};
-  const re=()=>{const y=scrollY;ballot();scrollTo(0,y)};wireVotes(re);wireTopics(re);wireReps();
-  if(SLS[s]&&!(SL&&SL.st===s))loadSL(s).then(re);
+  wireReps();
+  // State lawmakers load on demand; redraw once they're here.
+  if(SLS[s]&&!(SL&&SL.st===s))loadSL(s).then(()=>{if(location.hash==="#ballot"||location.hash==="")ballot()}).catch(()=>{});
+}
+// How would you vote: real bills with recorded votes. Your answers stay on this device (and your iCloud in the app).
+function vote(){
+  const s=store.home,voted=BILLS.filter(b=>store.v[b.id]).length;
+  const del=s?delegation(s):[];
+  app.innerHTML=`<h1>How would you vote?</h1><p class="hint">Vote Yes or No on real bills Congress voted on, then see which members agree with you. ${voted} of ${BILLS.length} voted${voted?` · <a href="#" id="clr">clear my votes</a>`:""}</p>
+  <h2>DO THEY AGREE WITH YOU?</h2>${del.length?`<div class="score">${del.map(scoreRow).join("")}</div>
+  <p class="hint" style="font-size:14px;margin-top:10px">Your ${esc(SN[s])} members. Tap one to see where they voted with you and against you. Only bills you voted on count, using each member's final Yes or No vote from the official roll calls.</p>`
+  :`<p class="hint"><a href="#ballot">Add your ZIP</a> to see your own members here. You can also check anyone from their page.</p>`}
+  <h2>TOPICS I FOLLOW</h2>${topicChips()}
+  <h2>THE BILLS</h2><div class="log">${BILLS.filter(b=>follows(b.id)).map(b=>`<div class="ballot"><div><div class="t">${esc(b.short)}</div><div class="hint" style="margin:4px 0 0">${esc(b.one)}</div></div><div class="vb-wrap" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${vbtns(b)}<a href="#b-${b.id}" style="margin-left:auto">Read more ›</a></div></div>`).join("")}</div>
+  <p class="hint" style="font-size:14px;margin-top:14px">Your votes are saved only on this device${NATIVE?" and your iCloud":""}. They're never sent to us or anyone else.</p>`;
+  const c=document.getElementById("clr");if(c)c.onclick=e=>{e.preventDefault();store.v={};save();vote()};
+  const re=()=>{const y=scrollY;vote();scrollTo(0,y)};wireVotes(re);wireTopics(re);
+}
+// One member vs. you, bill by bill.
+function agreePage(id){
+  const m=byId[id];if(!m){app.innerHTML="<p>Not found.</p>";return}
+  const rows={with:[],against:[],none:[]};let open=0;
+  for(const b of BILLS){const u=store.v[b.id];if(!u){open++;continue}const fv=finalVote(m,b.id);
+    (fv?((fv==="Yea")===(u==="Y")?rows.with:rows.against):rows.none).push({b,u,fv})}
+  const n=rows.with.length+rows.against.length;
+  const row=({b,u,fv})=>`<a class="row" href="#b-${b.id}" style="color:inherit"><span>${esc(b.short)}<small>You: ${u==="Y"?"Yes":"No"} · ${esc(m.l||m.n)}: ${fv?(fv==="Yea"?"Yes":"No"):"no final vote"}</small></span><span class="tag ${fv?((fv==="Yea")===(u==="Y")?"y":"n"):""}">${fv?((fv==="Yea")===(u==="Y")?"SAME":"DIFF"):"—"}</span></a>`;
+  app.innerHTML=`<div class="card"><div class="top">${ava(m)}<div><div class="nm">${esc(m.n)}</div><div class="pos">${PN[m.p]||""} · ${m.c==="s"?"Senator":"Rep"} · ${esc(SN[m.s])}</div></div><div class="jersey">${n?Math.round(rows.with.length/n*100)+"%":"—"}<small>WITH YOU</small></div></div></div>
+  <p class="hint" style="margin-top:12px">${n?`Voted the same as you on <b style="color:var(--ink)">${rows.with.length} of ${n}</b> bills you both voted on.`:"No bills you've both voted on yet."} <a href="#m-${esc(m.id)}">Full profile ›</a></p>
+  ${rows.with.length?`<h2>VOTED WITH YOU</h2><div class="log">${rows.with.map(row).join("")}</div>`:""}
+  ${rows.against.length?`<h2>VOTED AGAINST YOU</h2><div class="log">${rows.against.map(row).join("")}</div>`:""}
+  ${rows.none.length?`<h2>NO FINAL VOTE</h2><p class="hint" style="font-size:14px">They didn't cast a final Yes or No (absent, or not in office yet). These don't count.</p><div class="log">${rows.none.map(row).join("")}</div>`:""}
+  ${open?`<a class="btn" style="display:block;margin-top:18px;text-align:center" href="#vote">VOTE ON ${open} MORE BILL${open===1?"":"S"} ›</a>`:""}`;
 }
 function home(){
   const fills={};Object.keys(SN).forEach(s=>fills[s]=stateFill(s));
@@ -522,7 +545,7 @@ async function member(id){
   <div class="stats">
    <div><b>${Math.max(1,new Date().getFullYear()-(+m.since)+1)}</b><span>Years in ${m.c==="s"?"Senate":"House"}</span></div>
    <div><b>${esc(m.end)}</b><span>Term ends</span></div>
-   ${(()=>{const{a,n}=agree(m);return n?`<div><b>${a}/${n}</b><span>Agrees with you</span></div>`:`<div><b class="na">—</b><span>Agrees with you <a href="#ballot">vote ›</a></span></div>`})()}
+   ${(()=>{const{a,n}=agree(m);return n?`<div><b>${a}/${n}</b><span><a href="#a-${esc(m.id)}" style="color:inherit">Agrees with you ›</a></span></div>`:`<div><b class="na">—</b><span>Agrees with you <a href="#vote">vote ›</a></span></div>`})()}
    <div>${wp!=null?`<b>${wp}%</b>`:na}<span>Votes with party</span></div>
    <div>${st?`<b>${st.sponsored}</b>`:na}<span>Bills sponsored this Congress</span></div>
    <div>${st?`<b>${st.laws}</b>`:na}<span>Became law</span></div>
@@ -622,11 +645,11 @@ async function updates(){
 // Back button: steps back through pages viewed in this visit, or up to the parent page.
 const navStack=[location.hash];
 addEventListener("hashchange",()=>{const h=location.hash;if(navStack.length>1&&navStack[navStack.length-2]===h)navStack.pop();else navStack.push(h)});
-function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#ballot";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";return"#"}
+function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#vote";if(h.startsWith("a-"))return"#vote";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";return"#"}
 document.getElementById("bk").onclick=()=>{if(navStack.length>1)history.back();else location.hash=parentOf(location.hash)};
 const _wc=()=>setTimeout(wireContact,0);
-function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="updates"||h==="groups";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates"&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");
-  if(h==="ballot")ballot();else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="vote"||h==="updates"||h==="groups";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates"&&h!=="vote"&&!h.startsWith("a-")&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");document.getElementById("nvote").classList.toggle("on",h==="vote"||h.startsWith("a-"));
+  if(h==="ballot")ballot();else if(h==="vote")vote();else if(h.startsWith("a-"))agreePage(h.slice(2));else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
 Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json"),J("data/member_stats.json"),J("data/bills.json"),J("data/portraits.json"),cloudPull()]).then(async([d,vx,meta,stats,bl,pt])=>{PORT=new Set(pt||[]);
   if(!d)throw new Error("members");
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));
