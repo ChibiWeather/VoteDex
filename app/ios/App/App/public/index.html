@@ -225,11 +225,31 @@ const donorsOf=id=>cache.d[id]||(cache.d[id]=J(`data/donors/${id}.json`));
 // PACs, other politicians' PACs, and outside spending, with plain labels and FEC links.
 const KIND={lead:"PAC run by another politician",party:"Party committee",super:"Super PAC",pac:""};
 const pct=(a,b)=>{const v=a/b*100;return v>0&&v<1?"under 1%":Math.round(v)+"%"};
+// Donor pages: who else a PAC, group or employer funds. Keys and shards match scripts/lib/givers.mjs.
+const empKey=s=>"e:"+s.toUpperCase().replace(/[.,'&]/g," ").replace(/\b(INC|LLC|LLP|LP|PBC|CORP|CORPORATION|CO|COMPANY|LTD|PLLC|PC|THE)\b/g,"").replace(/\s+/g," ").trim();
+const gShard=k=>{let h=5381;for(let i=0;i<k.length;i++)h=(h*33+k.charCodeAt(i))>>>0;return h%64};
+const gLink=k=>"#g-"+encodeURIComponent(k);
+async function giver(key){
+  app.innerHTML=`<p class="hint">Loading…</p>`;
+  const d=await J(`data/givers/${gShard(key)}.json`);if(location.hash!==gLink(key)&&decodeURIComponent(location.hash)!=="#g-"+key)return;
+  const g=d&&d[key];if(!g){app.innerHTML=`<h1>Not found</h1><p class="hint">We don't have records for this donor yet.</p>`;return}
+  const isEmp=key.startsWith("e:"),id=isEmp?"":key.slice(2);
+  const kind=isEmp?"Employer":g.k==="group"?"Outside group":KIND[g.k]||"PAC";
+  const who=mid=>{const m=byId[mid];return m?`${esc(m.n)} <small style="display:inline;color:var(--mute)">${m.p}-${m.s}${m.c==="r"&&m.d?"-"+m.d:""}</small>`:esc(mid)};
+  const row=(note)=>([mid,t,x],i)=>`<a class="row" href="#m-${esc(mid)}" style="color:inherit;text-decoration:none"><span>${i+1}. ${who(mid)}${note?`<small>${note(x)}</small>`:""}</span><span class="tag o" style="color:var(--y)">${money(t)}</span></a>`;
+  const split=list=>{const by={D:0,R:0,I:0};for(const[mid,t]of list){const m=byId[mid];by[m&&by[m.p]!=null?m.p:"I"]+=t}const tot=by.D+by.R+by.I;return tot?`<p class="hint" style="margin:6px 0">${money(tot)} to ${list.length} member${list.length===1?"":"s"}: <b style="color:var(--D)">${money(by.D)} Democrats</b> · <b style="color:var(--R)">${money(by.R)} Republicans</b>${by.I?` · ${money(by.I)} others`:""}</p>`:""};
+  const sec=(title,list,note,n=10)=>list&&list.length?`<h2>${title}</h2>${split(list)}${seeAll(list,row(note),n)}`:"";
+  app.innerHTML=`<h1>${esc(g.n)}</h1><p class="hint">${esc(kind)}${isEmp?". These are gifts from people who work here, not from the company itself. Companies can't give to candidates directly.":""}</p>
+  ${sec(isEmp?"PEOPLE WHO WORK HERE GAVE TO":"GAVE TO",isEmp?g.emp:g.pac,isEmp?(c=>`${c} gift${c===1?"":"s"}`):(p=>p?"Mostly money from individual donors passed through this PAC":""))}
+  ${sec("SPENT TO HELP",g.for,null,5)}${sec("SPENT AGAINST",g.against,null,5)}
+  <p class="hint" style="font-size:14px;margin-top:14px">Counts current members of Congress who have this among their top donors (top 50 employers, top 60 PACs) in their latest campaign. Candidates who aren't in Congress, and smaller amounts, are in the full FEC records.</p>
+  <div class="links">${id?`<a href="${fecC(id)}">Full FEC records ↗</a>`:`<a href="https://www.fec.gov/data/receipts/individual-contributions/?contributor_employer=${encodeURIComponent(g.n)}">Full FEC records ↗</a>`}</div>`;
+}
 const fecC=id=>`https://www.fec.gov/data/committee/${esc(id)}/`;
 function seeAll(rows,row,n=5){const top=rows.slice(0,n),rest=rows.slice(n);return`<div class="log">${top.map(row).join("")}</div>${rest.length?`<details class="more"><summary class="btn">SEE ALL ${rows.length} ›</summary><div class="log" style="margin-top:10px">${rest.map((x,i)=>row(x,i+n)).join("")}</div></details>`:""}`}
 function moneyMore(dn){if(!dn.pacs)return`<p class="hint" style="font-size:14px">PAC names and outside spending fill in on the next data runs.</p>`;
-  const pacRow=([nm,t,c,k,id,pass],i)=>`<div class="row"><span>${i+1}. <a href="${fecC(id)}" style="color:inherit">${esc(nm)}</a><small>${[KIND[k],pass?"Mostly money from individual donors passed through this PAC":"",c+" payment"+(c===1?"":"s")].filter(Boolean).join(" · ")}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
-  const o=dn.outside||{for:[],against:[]},oRow=([nm,t,id],i)=>`<div class="row"><span>${i+1}. <a href="${fecC(id)}" style="color:inherit">${esc(nm)}</a></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
+  const pacRow=([nm,t,c,k,id,pass],i)=>`<div class="row"><span>${i+1}. <a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a><small>${[KIND[k],pass?"Mostly money from individual donors passed through this PAC":"",c+" payment"+(c===1?"":"s")].filter(Boolean).join(" · ")}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
+  const o=dn.outside||{for:[],against:[]},oRow=([nm,t,id],i)=>`<div class="row"><span>${i+1}. <a href="${gLink("c:"+id)}" style="color:inherit">${esc(nm)}</a></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;
   const sum=a=>a.reduce((s,x)=>s+x[1],0);
   return`<h2>TOP PACS AND GROUPS</h2>${dn.pacs.length?seeAll(dn.pacs,pacRow):`<div class="empty">No PAC money filed for this campaign yet.</div>`}
   <p class="hint" style="font-size:14px;margin-top:8px">Money sent straight to the campaign by PACs, party committees and other politicians' PACs.${dn.jfc?` Another ${money(dn.jfc)} came through joint fundraising with other candidates.`:""} When one PAC's total is far above the $5,000 per election a PAC may give, the rest is individual donors' money the PAC collected and passed on.</p>
@@ -464,7 +484,7 @@ async function member(id){
     <div><b>${money(T.raised)}</b><span>Raised</span></div><div><b>${money(T.small)}</b><span>Small gifts (under $200)</span></div><div><b>${money(T.large)}</b><span>Larger gifts from people</span></div>
     <div><b>${money(T.pacs)}</b><span>From PACs</span></div><div><b>${money(T.party+T.self)}</b><span>From party and self</span></div><div><b>${money(T.cash)}</b><span>Cash on hand</span></div></div>
    <p class="hint" style="font-size:14px;margin-top:8px">${T.raised>0?`${pct(T.small,T.raised)} came in small gifts under $200, ${pct(T.large,T.raised)} in bigger gifts from people, ${pct(T.pacs,T.raised)} from PACs. `:""}${dn.cycle-1}–${dn.cycle} campaign. <b style="color:var(--ink)">As of the ${T.through?fmtD(T.through)+" ":""}FEC filing</b>${dn.asOf?", checked "+fmtD(dn.asOf):""}.</p>
-   <h2>TOP DONORS BY EMPLOYER</h2>${dn.employers.length?(()=>{const row=([e,t,c],i)=>`<div class="row"><span>${i+1}. ${esc(e)}<small>${c} gift${c===1?"":"s"}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;const top=dn.employers.slice(0,5),rest=dn.employers.slice(5);
+   <h2>TOP DONORS BY EMPLOYER</h2>${dn.employers.length?(()=>{const row=([e,t,c],i)=>`<div class="row"><span>${i+1}. <a href="${gLink(empKey(e))}" style="color:inherit">${esc(e)}</a><small>${c} gift${c===1?"":"s"}</small></span><span class="tag o" style="color:var(--y)">${money(t)}</span></div>`;const top=dn.employers.slice(0,5),rest=dn.employers.slice(5);
     return`<div class="log">${top.map(row).join("")}</div>${rest.length?`<details class="more"><summary class="btn">SEE ALL ${dn.employers.length} ›</summary><div class="log" style="margin-top:10px">${rest.map((x,i)=>row(x,i+5)).join("")}</div></details>`:""}
    <p class="hint" style="font-size:14px;margin-top:8px">Money from people who listed this employer on their donation. Companies can't give to candidates directly.</p>`})():`<div class="empty">No employer details filed for this campaign yet.</div>`}
    ${moneyMore(dn)}`
@@ -555,7 +575,7 @@ function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)
 document.getElementById("bk").onclick=()=>{if(navStack.length>1)history.back();else location.hash=parentOf(location.hash)};
 const _wc=()=>setTimeout(wireContact,0);
 function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="updates";document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates");document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");
-  if(h==="ballot")ballot();else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else home();scrollTo(0,0)}
+  if(h==="ballot")ballot();else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
 Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json"),J("data/member_stats.json"),J("data/bills.json"),J("data/portraits.json"),cloudPull()]).then(async([d,vx,meta,stats,bl,pt])=>{PORT=new Set(pt||[]);
   if(!d)throw new Error("members");
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));
