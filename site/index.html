@@ -135,7 +135,7 @@ footer{color:var(--mute);font-size:13px;padding-block:6px 28px}
 <div class="wrap"><header><a class="logo px" href="#">VOTEDEX</a><nav><a class="nav px" id="nmap" href="#">MAP</a><a class="nav px" id="nbal" href="#ballot">REPS</a><a class="nav px" id="nvote" href="#vote">VOTE</a><a class="nav px" id="nupd" href="#updates">UPDATES</a><a class="nav px" id="ngrp" href="#groups">PACS</a></nav></header></div>
 <div class="wrap"><button class="bk px" id="bk" type="button" hidden>‹ BACK</button></div>
 <main class="wrap" id="app"><p class="hint">Loading…</p></main>
-<footer class="wrap" id="foot">Loading… · <a href="privacy.html">Privacy</a></footer>
+<footer class="wrap" id="foot">Loading… · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></footer>
 
 <script>
 {
@@ -244,16 +244,16 @@ const gRow=([id,n,t,ic,gave,hf,ag,nm])=>{const bits=[t,gave?`Gave ${money(gave)}
 async function groups(tag){
   app.innerHTML=`<p class="hint">Loading…</p>`;
   const all=await groupsP();await tagsReady;
-  if(tag!==undefined){if(location.hash!=="#t-"+encodeURIComponent(tag))return;const list=all.filter(g=>(g[2]||"Not labeled")===tag);
+  if(tag!==undefined){if(location.hash!=="#t-"+encodeURIComponent(tag))return;const list=all.filter(g=>(g[2]||"Other groups")===tag);
     app.innerHTML=`<h1>${esc(tag)}</h1><p class="hint">${list.length} group${list.length===1?"":"s"} that gave to or spent on current members of Congress, biggest first.</p>${list.length?seeAll(list,gRow,25):`<div class="empty">None yet.</div>`}`;return}
   if(location.hash!=="#groups")return;
-  const counts={};for(const g of all){const t=g[2]||"Not labeled";counts[t]=(counts[t]||0)+1}
-  const tags=Object.keys(counts).filter(t=>t!=="Not labeled").sort((a,b)=>counts[b]-counts[a]).concat(counts["Not labeled"]?["Not labeled"]:[]);
+  const counts={};for(const g of all){const t=g[2]||"Other groups";counts[t]=(counts[t]||0)+1}
+  const tags=Object.keys(counts).filter(t=>t!=="Other groups").sort((a,b)=>counts[b]-counts[a]).concat(counts["Other groups"]?["Other groups"]:[]);
   app.innerHTML=`<h1>PACs and groups</h1><p class="hint">Every PAC, party committee and outside group that gave to or spent on current members of Congress.</p>
   <form class="addr" id="gsf" onsubmit="return false"><input id="gs" placeholder="Search by name, like NRA or AIPAC" autocomplete="off"></form>
   <div id="gres"></div>
   <div id="gbrowse"><h2>BROWSE BY ISSUE</h2><div class="chips" style="display:flex;flex-wrap:wrap;gap:8px">${tags.map(t=>`<a class="btn" style="font-size:14px;padding:8px 12px;font-family:'Public Sans',sans-serif;text-transform:none" href="#t-${encodeURIComponent(t)}">${esc(t)} <span class="hint" style="margin:0">${counts[t]}</span></a>`).join("")}</div>
-  <p class="hint" style="font-size:14px;margin-top:10px">Labels come from the group's name or the type of organization it reports to the FEC. Groups with no clear label are under "Not labeled".</p>
+  <p class="hint" style="font-size:14px;margin-top:10px">Labels come from the group's name or the type of organization it reports to the FEC. Groups with no clear label are under "Other groups".</p>
   <h2>BIGGEST GROUPS</h2>${seeAll(all.slice(0,100),gRow,10)}</div>`;
   const inp=document.getElementById("gs"),res=document.getElementById("gres"),br=document.getElementById("gbrowse");
   // Short names people use for big groups
@@ -365,11 +365,11 @@ async function legislator(st,i){
   const mine=sv&&r.os&&sv.people[r.os]?Object.entries(sv.people[r.os]).map(([id,k])=>({v:sv.votes[id],k})).filter(x=>x.v).sort((a,b)=>b.v.date.localeCompare(a.v.date)):[];
   const cast=mine.filter(x=>x.k==="Y"||x.k==="N").length;
   app.innerHTML=`<div class="card"><div class="top">${face(r.img||SIL,r.p,r.n)}<div><div class="nm">${esc(r.n)}</div><div class="pos">${PN[r.p]} · State ${r.c==="S"?"senator":"rep"} · ${esc(SN[st])}</div></div><div class="jersey">${esc(r.c==="S"?r.d:r.d.replace(/^\D+/,""))}<small>${r.c==="S"?"DIST":esc(r.d.replace(/\s*\d+$/,"").toUpperCase())}</small></div></div>
-  <div class="stats"><div>${mine.length?`<b>${mine.length}</b>`:na}<span>Roll calls this session</span></div><div>${mine.length?`<b>${mine.length-cast}</b>`:na}<span>Missed or present</span></div><div>${na}<span>Bills sponsored</span></div></div></div>
+  <div class="stats"><div>${mine.length?`<b>${mine.length}</b>`:na}<span>Roll calls this session</span></div><div>${mine.length?`<b>${mine.length-cast}</b>`:na}<span>Missed or present</span></div><div><b>${r.c==="S"?"Senate":"House"}</b><span>Chamber</span></div></div></div>
   ${r.em||r.ph?`<h2>CONTACT</h2><div class="links">${r.em?`<a href="mailto:${esc(r.em)}">${esc(r.em)}</a>`:""}${r.ph?`<a href="tel:${esc(r.ph)}">Call ${esc(r.ph)}</a>`:""}</div>`:""}
   <h2>RECENT VOTES</h2>${mine.length?`<div class="log">${mine.slice(0,15).map(({v,k})=>`<div class="row"><span>${esc(v.bill)}: ${esc(v.title.length>90?v.title.slice(0,88)+"…":v.title)}<small>${esc(plainNH(v.q))}${v.result?" · "+(/pass/i.test(v.result)?"passed":"failed"):""} · ${fmtD(v.date)}</small></span><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span></div>`).join("")}</div>`:`<div class="empty">No recorded votes loaded yet. Many New Hampshire votes are voice votes with no names attached.</div>`}
   <div class="links"><a href="https://open.pluralpolicy.com/${st.toLowerCase()}/legislators/">Find ${esc(r.n)} on Open States ↗</a></div>
-  <h2>WHO'S PAYING</h2><div class="empty">Not loaded yet. State campaign money is reported to the state, not the FEC.</div>`;
+  <h2>WHO'S PAYING</h2><div class="empty">State lawmakers report campaign money to the New Hampshire Secretary of State, not the FEC, so it isn't shown here.</div>`;
 }
 // ---- my reps ----
 function myReps(){
@@ -562,7 +562,7 @@ async function member(id){
     return`<div class="log">${top.map(row).join("")}</div>${rest.length?`<details class="more"><summary class="btn">SEE ALL ${dn.employers.length} ›</summary><div class="log" style="margin-top:10px">${rest.map((x,i)=>row(x,i+5)).join("")}</div></details>`:""}
    <p class="hint" style="font-size:14px;margin-top:8px">Money from people who listed this employer on their donation. Companies can't give to candidates directly.</p>`})():`<div class="empty">No employer details filed for this campaign yet.</div>`}
    ${moneyMore(dn)}`
-  :`<div class="empty">${m.fec?"Not loaded yet. Donor data fills in over the next few days.":"No FEC campaign found for this member."}</div>`}
+  :`<div class="empty">${m.fec?"Donor details for this member are still being gathered. Check back in a few days.":"No FEC campaign found for this member."}</div>`}
   <div class="links">${dn&&dn.committee?`<a href="https://www.fec.gov/data/committee/${esc(dn.committee)}/?cycle=${dn.cycle}">FEC filings for this campaign ↗</a>`:m.fec?`<a href="https://www.fec.gov/data/candidate/${esc(m.fec)}/">FEC filings ↗</a>`:""}${m.os?`<a href="https://www.opensecrets.org/members-of-congress/summary?cid=${esc(m.os)}">OpenSecrets ↗</a>`:""}</div>
   <h2>CONTACT</h2>${contactBox(m,null)}
   <div class="links" style="margin-top:18px">${m.u?`<a href="${esc(m.u)}">Website ↗</a>`:""}<a href="https://www.congress.gov/member/${slug(m,"-")}/${esc(m.id)}">Congress.gov ↗</a>${m.ph?`<span style="padding:6px 0;color:var(--mute)">${esc(m.ph)}</span>`:""}</div>`;
@@ -634,7 +634,7 @@ async function updates(){
   app.innerHTML=`<h1>Updates</h1>
   <h2>60-SECOND RECAP</h2>${recap||'<div class="empty">Nothing in your topics yet.</div>'}
   <h2>TOPICS I FOLLOW</h2>${topicChips()}<p class="hint" style="font-size:14px">Pick topics to only see those bills. None picked shows everything.</p>
-  ${fold("NOTIFY ME",`<div class="log">
+  ${NATIVE?"":fold("NOTIFY ME",`<div class="log">
    ${[["before","Before a bill I voted on comes to the floor"],["result","When a vote happens, with how my members voted"],["new","When my members introduce a new bill"]].map(([k,t])=>`<label class="tg"><input type="checkbox" data-k="${k}" ${al[k]?"checked":""}>${t}</label>`).join("")}</div>
   <div class="ok" id="ok" ${Object.values(al).some(Boolean)?"":"hidden"}>Saved on this device. Alerts aren't sent yet.</div>`)}
   ${s?"":`<p class="hint" style="margin-top:10px"><a href="#ballot">Set your state</a> to see how your own members voted on each update.</p>`}
@@ -655,10 +655,10 @@ Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));
   VX=vx||[];VI=Object.fromEntries(VX.map(v=>[v.id,v]));META=meta||{};STATS=stats||{};BL=bl||{};
   const up=[META.votes,META.members].filter(Boolean).sort().pop();
-  document.getElementById("foot").textContent=`Members and votes come from congress-legislators, the House Clerk and the Senate; bills from Congress.gov; money from the FEC; state lawmakers from Open States.${up?" Updated "+fmtD(up.slice(0,10))+".":""} A dash means not loaded yet.`;document.getElementById("foot").insertAdjacentHTML("beforeend",' · <a href="privacy.html">Privacy</a>');
+  document.getElementById("foot").textContent=`Members and votes come from congress-legislators, the House Clerk and the Senate; bills from Congress.gov; money from the FEC; state lawmakers from Open States.${up?" Updated "+fmtD(up.slice(0,10))+".":""} A dash means there's no record for that yet.`;document.getElementById("foot").insertAdjacentHTML("beforeend",' · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a>');
   await Promise.all(BILLS.map(b=>votesOnBill(b.id)));
   addEventListener("hashchange",route);route();
-  if(cloud)cloud.addListener("change",e=>{if(e&&e.key==="poc-ballot"&&fromCloud(e.value))route()})}).catch(()=>{app.innerHTML="<p>Couldn't load the data. Reload to try again.</p>"});
+  if(cloud)cloud.addListener("change",e=>{if(e&&e.key==="poc-ballot"&&fromCloud(e.value))route()})}).catch(()=>{const off=navigator.onLine===false;document.getElementById("foot").innerHTML='<a href="privacy.html">Privacy</a> · <a href="support.html">Support</a>';app.innerHTML=`<h1>${off?"You're offline":"Can't reach VoteDex"}</h1><div class="empty">${off?"VoteDex needs an internet connection to load the latest bills, votes and campaign money. Connect to Wi-Fi or cellular data and try again.":"VoteDex couldn't load the latest bills and votes. Check your connection and try again in a moment."}</div><button class="btn" id="retry" type="button">TRY AGAIN</button>`;document.getElementById("retry").onclick=()=>location.reload();addEventListener("online",()=>location.reload(),{once:true})});
 }
 </script>
 

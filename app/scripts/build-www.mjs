@@ -19,5 +19,5 @@ let index = readFileSync(join(site, "index.html"), "utf8");
 if (!index.includes("<script>")) throw new Error("index.html has no <script> tag");
 index = index.replace("<script>", '<script src="capacitor.js"></script>\n<script>');
 writeFileSync(join(www, "index.html"), index);
-copyFileSync(join(site, "privacy.html"), join(www, "privacy.html"));
+for (const f of ["privacy.html", "support.html"]) copyFileSync(join(site, f), join(www, f));
 console.log("Built app/www");
