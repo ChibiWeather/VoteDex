@@ -104,3 +104,77 @@ export async function refreshBills(members, voteInfo, key, { budget = 2500 } = {
   writeJSON("member_stats.json", stats);
   log(`member stats: ${ms} refreshed`);
 }
+
+// ---------- New and moving bills ----------
+// Asks Congress.gov for every bill changed since the last check (newly filed bills show up here
+// within hours of being entered), saves the newest ones to new_bills.json for the Updates tab,
+// and keeps any bill already in bills.json up to date with its latest action.
+const KEEP_INTRO_DAYS = 60, KEEP_ACTION_DAYS = 30, KEEP_MAX = 1200;
+const stamp = d => d.toISOString().replace(/\.\d+Z$/, "Z");
+
+export async function refreshNewBills(voteInfo, key, { budget = 900, details = 350 } = {}) {
+  if (!key) { log("new bills: no DATA_GOV_API_KEY set, skipping"); return; }
+  setBudget(HOST, budget, 750);
+  const cong = congressOf(new Date().getUTCFullYear());
+  const bills = readJSON("bills.json", {});
+  const nb = readJSON("new_bills.json", { at: null, bills: [] });
+  const byId = new Map(nb.bills.map(b => [b.id, b]));
+  const started = new Date();
+  // Look back from the last successful check, with an hour of overlap; 5 days on the first run.
+  const since = nb.at ? new Date(new Date(nb.at) - 36e5) : new Date(Date.now() - 5 * 864e5);
+
+  const changed = [];
+  let complete = false;
+  try {
+    for (let offset = 0; offset < 5000; offset += 250) {
+      const r = await cg(`/bill/${cong}`, key, { fromDateTime: stamp(since), toDateTime: stamp(started), sort: "updateDate desc", limit: 250, offset });
+      for (const b of r.bills || []) {
+        const id = `${String(b.type).toLowerCase()}${b.number}`;
+        if (split(id)) changed.push({ id, title: b.title, latest: b.latestAction ? { d: b.latestAction.actionDate, t: b.latestAction.text } : null, upd: b.updateDateIncludingText || b.updateDate });
+      }
+      if (!r.pagination?.next || !(r.bills || []).length) { complete = true; break; }
+    }
+  } catch (e) {
+    if (/^(401|403)/.test(e.message)) { log("new bills: the API key was rejected"); return; }
+    log(`new bills: list stopped early: ${e.message}`);
+  }
+
+  // Bills that got a roll-call vote but aren't in bills.json yet (so today's votes have titles).
+  const voted = (voteInfo.billsWithVotes || []).filter(id => split(id) && !bills[id]);
+  let fetched = 0, moved = 0;
+  const need = [...new Set([...voted, ...changed.filter(c => !byId.get(c.id)?.intro && !bills[c.id]?.intro).map(c => c.id)])];
+  for (const id of need) {
+    if (fetched >= details || budgetLeft(HOST) < 20) break;
+    try {
+      const b = await fetchBill(cong, id, key);
+      writeJSON(`bills/${id}.json`, { summary: b.summary });
+      delete b.summary; fetched++;
+      if (voted.includes(id)) bills[id] = b;
+      byId.set(id, { ...(byId.get(id) || {}), ...pick(b) });
+    } catch (e) {
+      if (e instanceof OutOfBudget) break;
+      log(`new bills: ${id} failed: ${e.message}`);
+    }
+  }
+  for (const c of changed) {
+    const cur = byId.get(c.id);
+    if (cur) Object.assign(cur, { title: c.title || cur.title, latest: c.latest || cur.latest, upd: c.upd });
+    if (bills[c.id] && c.latest && c.latest.d >= (bills[c.id].latest?.d || "")) {
+      if (bills[c.id].latest?.t !== c.latest.t) moved++;
+      bills[c.id].latest = c.latest; bills[c.id].title = c.title || bills[c.id].title;
+    }
+  }
+
+  const introCut = new Date(Date.now() - KEEP_INTRO_DAYS * 864e5).toISOString().slice(0, 10);
+  const actCut = new Date(Date.now() - KEEP_ACTION_DAYS * 864e5).toISOString().slice(0, 10);
+  const list = [...byId.values()]
+    .filter(b => b.intro && (b.intro >= introCut || (b.latest?.d || "") >= actCut))
+    .sort((a, b) => (b.intro || "").localeCompare(a.intro || "") || b.n - a.n)
+    .slice(0, KEEP_MAX);
+  // Only move the "last checked" mark forward when the whole list was read and every new bill fetched.
+  const caughtUp = complete && need.length <= fetched;
+  writeJSON("new_bills.json", { at: caughtUp ? stamp(started) : nb.at, bills: list });
+  writeJSON("bills.json", bills);
+  log(`new bills: ${changed.length} changed since ${stamp(since)}, ${fetched} looked up, ${moved} tracked bills moved, ${list.length} kept${caughtUp ? "" : " (not caught up yet, next run continues)"}`);
+}
+const pick = b => ({ id: b.id, num: b.num, t: b.t, n: b.n, title: b.title, sponsor: b.sponsor, intro: b.intro, latest: b.latest, area: b.area, law: b.law });

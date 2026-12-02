@@ -587,8 +587,23 @@ async function memHistory(id,f){
    <div class="links"><a href="https://www.govtrack.us/congress/members/${slug(m,"_")}/${esc(m.gt)}">GovTrack votes ↗</a><a href="https://www.congress.gov/member/${slug(m,"-")}/${esc(m.id)}">Congress.gov ↗</a></div></div>`;
   app.querySelectorAll(".chip2").forEach(b=>b.onclick=()=>memHistory(id,b.dataset.f));
 }
+// Newly filed and recently moving bills, refreshed every couple of hours.
+let NB=null;const loadNB=()=>NB?Promise.resolve(NB):J("data/new_bills.json").then(d=>{NB={at:d&&d.at,bills:(d&&d.bills)||[]};NB.by=Object.fromEntries(NB.bills.map(b=>[b.id,b]));return NB});
+const nbRow=(b,mineSet)=>{const sp=byId[b.sponsor];return`<a class="ev" href="#b-${esc(b.id)}"><span class="d">${b.intro?fmtD(b.intro):""}</span><span>${esc(b.num)}: ${esc(b.title.length>110?b.title.slice(0,108)+"…":b.title)}<small>${sp?`By ${esc(sp.n)} (${esc(sp.p)}-${esc(sp.s)})${mineSet&&mineSet.has(sp.id)?' · <b style="color:var(--y)">YOUR MEMBER</b>':""}`:"Sponsor not listed yet"}${b.latest?" · Latest: "+esc(b.latest.t.length>80?b.latest.t.slice(0,78)+"…":b.latest.t):""}</small></span></a>`};
+const nbTopicOK=b=>!(store.topics||[]).length||(AREA_T[b.area]&&store.topics.includes(AREA_T[b.area]));
+async function newBills(){
+  app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#new")return;
+  const s=store.home,mineSet=new Set(s?delegation(s).map(m=>m.id):[]);let q="",only=false;
+  app.innerHTML=`<h1>New bills</h1><p class="hint">Every bill filed in Congress in the last 60 days, newest first, plus older bills that moved in the last 30 days. Checked every 2 hours${NB.at?`, last on ${new Date(NB.at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}.</p>
+  <form class="addr" onsubmit="return false"><input id="nbq" placeholder="Search bills, like Epstein or H.R. 4405" autocomplete="off"></form>
+  ${s?`<label class="tg"><input type="checkbox" id="nbm">Only bills from ${esc(SN[s])} members</label>`:""}<div id="nbl"></div>`;
+  const draw=()=>{const w=q.toLowerCase().replace(/[.\s]/g,"");const list=NB.bills.filter(b=>(!only||mineSet.has(b.sponsor))&&(!w||(b.title+b.num).toLowerCase().replace(/[.\s]/g,"").includes(w)||(byId[b.sponsor]&&byId[b.sponsor].n.toLowerCase().replace(/\s/g,"").includes(w))));
+    document.getElementById("nbl").innerHTML=`<p class="hint">${list.length} bill${list.length===1?"":"s"}${list.length>150?", showing the newest 150":""}</p><div class="feed">${list.slice(0,150).map(b=>nbRow(b,mineSet)).join("")||'<div class="empty">No bills match.</div>'}</div>`};
+  document.getElementById("nbq").oninput=e=>{q=e.target.value.trim();draw()};const mb=document.getElementById("nbm");if(mb)mb.onchange=()=>{only=mb.checked;draw()};draw();
+}
 async function bill(id){
-  const b=BB[id],info=BL[id];if(!b&&!info){app.innerHTML="<p>Not found.</p>";return}
+  let b=BB[id],info=BL[id];if(!b&&!info){app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#b-"+id)return;info=NB.by[id]}
+  if(!b&&!info){app.innerHTML="<p>Not found.</p>";return}
   app.innerHTML=`<p class="hint">Loading…</p>`;
   const[list,extra]=await Promise.all([votesOnBill(id),b?null:J(`data/bills/${id}.json`)]);if(location.hash!=="#b-"+id)return;
   const sp=byId[(b&&b.sponsor)||(info&&info.sponsor)];
@@ -624,8 +639,9 @@ async function bill(id){
 }
 async function updates(){
   const s=store.home,al=store.alerts||{};
-  const del=s?delegation(s):[];const maps=s?Object.fromEntries(await Promise.all(del.map(async m=>[m.id,await mVotes(m.id)]))):{};
+  const del=s?delegation(s):[];const[maps]=await Promise.all([s?Promise.all(del.map(async m=>[m.id,await mVotes(m.id)])).then(Object.fromEntries):{},loadNB()]);
   if(location.hash!=="#updates")return;
+  const mineSet=new Set(del.map(m=>m.id)),nbAll=NB.bills.filter(nbTopicOK),nbMine=nbAll.filter(b=>mineSet.has(b.sponsor)).slice(0,5),nbTop=nbAll.filter(b=>!nbMine.includes(b)).slice(0,8);
   const mine=v=>{if(!s)return"";const ms=del.filter(m=>m.c===v.ch);let y=0,n=0,o=0;ms.forEach(m=>{const k=maps[m.id][v.id];if(!k)return;k==="Y"?y++:k==="N"?n++:o++});return y+n+o?`<span class="mine">${esc(SN[s])}: <b style="color:var(--ok)">${y} yes</b> · <b style="color:var(--R)">${n} no</b>${o?` · ${o} other`:""}</span>`:""};
   const ev=VX.filter(v=>v.big&&(!(store.topics||[]).length||(v.bill&&billTopics(v.bill).some(t=>store.topics.includes(t))))).slice(0,30);
   let recap="";
@@ -638,6 +654,8 @@ async function updates(){
    ${[["before","Before a bill I voted on comes to the floor"],["result","When a vote happens, with how my members voted"],["new","When my members introduce a new bill"]].map(([k,t])=>`<label class="tg"><input type="checkbox" data-k="${k}" ${al[k]?"checked":""}>${t}</label>`).join("")}</div>
   <div class="ok" id="ok" ${Object.values(al).some(Boolean)?"":"hidden"}>Saved on this device. Alerts aren't sent yet.</div>`)}
   ${s?"":`<p class="hint" style="margin-top:10px"><a href="#ballot">Set your state</a> to see how your own members voted on each update.</p>`}
+  <h2>NEW BILLS</h2>${nbMine.length||nbTop.length?`<div class="feed">${[...nbMine,...nbTop].map(b=>nbRow(b,mineSet)).join("")}</div>`:'<div class="empty">No new bills loaded yet.</div>'}
+  <div class="links" style="margin-top:10px"><a href="#new">See all new bills and search</a></div>
   <h2>RECENT VOTES ON BILLS</h2><div class="feed">${ev.map(v=>`<a class="ev" href="${vLink(v)||vSrc(v)}"><span class="d">${fmtD(v.date)}</span><span>${esc(vTitle(v))}<small>${v.ch==="s"?"Senate":"House"} · ${esc(plainQ(v.q))} · ${v.t.Y}–${v.t.N}</small></span>${mine(v)}</a>`).join("")||'<div class="empty">No votes loaded yet.</div>'}</div>`;
   wireTopics(()=>{const y=scrollY;updates().then(()=>scrollTo(0,y))});
   app.querySelectorAll(".tg input").forEach(c=>c.onchange=()=>{store.alerts=Object.assign(store.alerts||{},{[c.dataset.k]:c.checked});save();document.getElementById("ok").hidden=!Object.values(store.alerts).some(Boolean)});
@@ -645,11 +663,11 @@ async function updates(){
 // Back button: steps back through pages viewed in this visit, or up to the parent page.
 const navStack=[location.hash];
 addEventListener("hashchange",()=>{const h=location.hash;if(navStack.length>1&&navStack[navStack.length-2]===h)navStack.pop();else navStack.push(h)});
-function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#vote";if(h.startsWith("a-"))return"#vote";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";return"#"}
+function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#vote";if(h.startsWith("a-"))return"#vote";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";if(h==="new")return"#updates";return"#"}
 document.getElementById("bk").onclick=()=>{if(navStack.length>1)history.back();else location.hash=parentOf(location.hash)};
 const _wc=()=>setTimeout(wireContact,0);
-function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="vote"||h==="updates"||h==="groups";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&h!=="updates"&&h!=="vote"&&!h.startsWith("a-")&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",h==="updates");document.getElementById("nbal").classList.toggle("on",h==="ballot");document.getElementById("nvote").classList.toggle("on",h==="vote"||h.startsWith("a-"));
-  if(h==="ballot")ballot();else if(h==="vote")vote();else if(h.startsWith("a-"))agreePage(h.slice(2));else if(h==="updates")updates();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="vote"||h==="updates"||h==="groups";const upd=h==="updates"||h==="new";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&!upd&&h!=="vote"&&!h.startsWith("a-")&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",upd);document.getElementById("nbal").classList.toggle("on",h==="ballot");document.getElementById("nvote").classList.toggle("on",h==="vote"||h.startsWith("a-"));
+  if(h==="ballot")ballot();else if(h==="vote")vote();else if(h.startsWith("a-"))agreePage(h.slice(2));else if(h==="updates")updates();else if(h==="new")newBills();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
 Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json"),J("data/member_stats.json"),J("data/bills.json"),J("data/portraits.json"),cloudPull()]).then(async([d,vx,meta,stats,bl,pt])=>{PORT=new Set(pt||[]);
   if(!d)throw new Error("members");
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));

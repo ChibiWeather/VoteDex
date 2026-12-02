@@ -1,10 +1,10 @@
 // Daily data refresh. Run by .github/workflows/refresh.yml, or locally:
-//   DATA_GOV_API_KEY=... node scripts/refresh.mjs [members votes donors bills states]
+//   DATA_GOV_API_KEY=... node scripts/refresh.mjs [members votes newbills bills donors states]
 import { log, writeJSON, readJSON } from "./lib/util.mjs";
 import { refreshMembers } from "./lib/members.mjs";
 import { refreshVotes, buildVoteFiles } from "./lib/votes.mjs";
 import { refreshDonors } from "./lib/donors.mjs";
-import { refreshBills } from "./lib/bills.mjs";
+import { refreshBills, refreshNewBills } from "./lib/bills.mjs";
 import { refreshStates } from "./lib/states.mjs";
 import { refreshPortraits } from "./lib/portraits.mjs";
 import { buildZips } from "./lib/zips.mjs";
@@ -35,6 +35,7 @@ let voteInfo = { index: readJSON("votes/index.json", []), billsWithVotes: [] };
 if (want("votes")) { try { voteInfo = await refreshVotes(members); stamp("votes"); } catch (e) { log(`votes failed: ${e.message}`); } }
 else voteInfo = buildVoteFiles(members);
 
+if (want("newbills")) { try { await refreshNewBills(voteInfo, key); if (key) stamp("newbills"); } catch (e) { log(`new bills failed: ${e.message}`); } }
 if (want("bills")) { try { await refreshBills(members, voteInfo, key); if (key) stamp("bills"); } catch (e) { log(`bills failed: ${e.message}`); } }
 if (want("donors")) { try { await refreshDonors(members, key); if (key) stamp("donors"); } catch (e) { log(`donors failed: ${e.message}`); } }
 if (want("contacts")) { try { await refreshContacts(members, key, { budget: only.has("contacts") ? 800 : 150 }); } catch (e) { log(`contacts failed: ${e.message}`); } }
