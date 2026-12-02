@@ -77,6 +77,8 @@ select{font:inherit;font-size:16px;margin-top:14px;width:100%;max-width:340px;pa
 .gico{display:inline-block;vertical-align:-5px;margin-right:6px;border-radius:4px;background:#fff;object-fit:contain}
 h1 .gico{vertical-align:-6px;margin-right:10px}
 .gico.gl{background:var(--line);color:var(--ink);font:700 12px/22px 'Public Sans',sans-serif;text-align:center;width:22px;height:22px}
+.pt{width:100%;border-collapse:collapse;background:var(--panel);border:2px solid var(--line);font-size:16px}.pt th,.pt td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line)}.pt th:first-child,.pt td:first-child{text-align:left}.pt th{font-size:13px;color:var(--mute);font-weight:800}.pt tr:last-child td{border-bottom:0;font-weight:800}
+.chips2{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.chips2 button{font:inherit;font-size:14px;font-weight:800;padding:7px 10px;background:var(--panel);color:var(--ink);border:2px solid var(--line);cursor:pointer}.chips2 button.on{border-color:var(--y);color:var(--y)}
 .tag{font-family:"Public Sans",sans-serif;font-weight:800;font-size:13px;padding:7px 8px;white-space:nowrap}
 .tag.y{background:var(--ok);color:#06200f}
 .tag.n{background:var(--R);color:#2a0400}
@@ -292,6 +294,34 @@ function moneyMore(dn){if(!dn.pacs)return`<p class="hint" style="font-size:14px"
   ${o.against.length?`<p class="hint" style="margin:14px 0 6px">Spent against them: <b style="color:var(--ink)">${money(sum(o.against))}</b></p>${seeAll(o.against,oRow,3)}`:""}`:`<div class="empty">No outside spending reported${o.cycle?` for ${o.cycle-1}–${o.cycle}`:""}.</div>`}
   <p class="hint" style="font-size:14px;margin-top:8px">Ads and mail paid for by super PACs and other groups${o.cycle?`, ${o.cycle-1}–${o.cycle}`:""}. This money doesn't go to the campaign. Some groups ("dark money" nonprofits) don't have to say who funds them, so their donors can't be shown anywhere.</p>`}
 const TAG={Y:["YES","y"],N:["NO","n"],P:["PRESENT","o"],X:["MISSED","o"]};
+// How each party voted on one roll call. "Didn't vote" includes "present".
+const PARTY=[["D","Democrats"],["R","Republicans"],["I","Independents"]];
+function partySplit(v){const o={};for(const k of "YNPX")for(const id of v.pos[k]){const m=byId[id];const p=m?(m.p==="D"||m.p==="R"?m.p:"I"):"?";const r=o[p]=o[p]||{Y:0,N:0,X:0};r[k==="Y"?"Y":k==="N"?"N":"X"]++}return o}
+const splitLine=v=>{const o=partySplit(v);return PARTY.filter(([p])=>o[p]).map(([p,n])=>`${n} ${o[p].Y} yes, ${o[p].N} no`).join(" · ")};
+async function votePage(id){
+  app.innerHTML=`<p class="hint">Loading…</p>`;const v=await J(`data/votes/rc/${id}.json`);if(location.hash!=="#v-"+id)return;
+  if(!v||!v.pos){app.innerHTML="<p>Not found.</p>";return}
+  const iv=VI[id]||v,o=partySplit(v),s=store.home,mineSet=new Set(s?delegation(s).filter(m=>m.c===v.ch).map(m=>m.id):[]);
+  const tot={Y:0,N:0,X:0};Object.values(o).forEach(r=>{tot.Y+=r.Y;tot.N+=r.N;tot.X+=r.X});
+  const gap={Y:v.t.Y-tot.Y,N:v.t.N-tot.N,X:v.t.X+v.t.P-tot.X};if(gap.Y>0||gap.N>0||gap.X>0){const r=o["?"]=o["?"]||{Y:0,N:0,X:0};for(const k in gap)if(gap[k]>0){r[k]+=gap[k];tot[k]+=gap[k]}}
+  const rows=[];for(const k of "YNPX")for(const mid of v.pos[k]){const m=byId[mid];rows.push({id:mid,m,k,n:m?m.n:mid,st:m?m.s:""})}
+  rows.sort((a,b)=>(mineSet.has(b.id)-mineSet.has(a.id))||((a.m&&a.m.l)||a.n).localeCompare((b.m&&b.m.l)||b.n));
+  const title=vTitle(iv)||iv.desc||"";const bl=vLink(iv);
+  app.innerHTML=`<div class="hint">${v.ch==="s"?"Senate":"House"} vote · ${fmtD(v.date)}</div><h1 style="font-size:clamp(18px,4vw,26px)">${esc(title)}</h1>
+  <div class="you"><b>${esc(plainQ(v.q))}</b><br>Result: <b>${esc(v.result)}</b>, ${v.t.Y} yes to ${v.t.N} no${v.t.X+v.t.P?`, ${v.t.X+v.t.P} didn't vote`:""}.</div>
+  <h2>BY PARTY</h2><table class="pt"><tr><th></th><th>YES</th><th>NO</th><th>DIDN'T VOTE</th></tr>
+  ${PARTY.concat([["?","Former or unlisted members"]]).filter(([p])=>o[p]).map(([p,n])=>`<tr><td>${n}</td><td>${o[p].Y}</td><td>${o[p].N}</td><td>${o[p].X}</td></tr>`).join("")}
+  <tr><td>Total</td><td>${tot.Y}</td><td>${tot.N}</td><td>${tot.X}</td></tr></table>
+  ${v.t.P?`<p class="hint" style="font-size:14px">${v.t.P} voted "present", counted under didn't vote.</p>`:""}
+  <h2>HOW EVERY MEMBER VOTED</h2>
+  <form class="addr" onsubmit="return false"><input id="vq" placeholder="Search by name or state, like Smith or NH" autocomplete="off"></form>
+  <div class="chips2" id="vf">${[["","All"],["Y","Yes"],["N","No"],["X","Didn't vote"],["D","Democrats"],["R","Republicans"]].map(([k,t])=>`<button type="button" data-k="${k}" class="${k?"":"on"}">${t}</button>`).join("")}</div><div id="vl"></div>
+  <h2>SOURCE</h2><div class="links">${bl?`<a href="${bl}">About the bill</a>`:""}<a href="${vSrc(v)}">Official record ↗</a></div>`;
+  let q="",f="";const draw=()=>{const w=q.toLowerCase();const list=rows.filter(r=>(!f||(f==="X"?r.k==="P"||r.k==="X":f==="D"||f==="R"?r.m&&r.m.p===f:r.k===f))&&(!w||r.n.toLowerCase().includes(w)||r.st.toLowerCase()===w));
+    document.getElementById("vl").innerHTML=`<p class="hint">${list.length} member${list.length===1?"":"s"}</p><div class="log">${list.map(r=>`<a class="row" ${r.m?`href="#m-${esc(r.id)}"`:""}><span>${esc(r.n)}<small>${r.m?`${esc(r.m.p)}-${esc(r.m.s)}`:"Former member"}${mineSet.has(r.id)?' · <b style="color:var(--y)">YOUR MEMBER</b>':""}</small></span><span class="tag ${TAG[r.k][1]}">${r.k==="X"?"DIDN'T VOTE":TAG[r.k][0]}</span></a>`).join("")}</div>`};
+  document.getElementById("vq").oninput=e=>{q=e.target.value.trim();draw()};
+  document.querySelectorAll("#vf button").forEach(b=>b.onclick=()=>{f=b.dataset.k;document.querySelectorAll("#vf button").forEach(x=>x.classList.toggle("on",x===b));draw()});draw();
+}
 const billIds=id=>[id].concat((BB[id]&&BB[id].rel)||[]);
 async function votesOnBill(id){const a=(await Promise.all(billIds(id).map(bVotes))).flat().sort((x,y)=>y.date.localeCompare(x.date)||y.id.localeCompare(x.id));BVR[id]=a;return a}
 const posOf=(v,id)=>{for(const k of "YNPX")if(v.pos[k].includes(id))return k;return null};
@@ -609,7 +639,7 @@ async function bill(id){
   const sp=byId[(b&&b.sponsor)||(info&&info.sponsor)];
   const big=list.filter(v=>v.big);
   const delegationHTML=store.home?`<h2>${esc(SN[store.home]).toUpperCase()} VOTED</h2><div class="log">${delegation(store.home).map(m=>{const bv=billVote(m,id),fv=bv&&bv.raw;return`<a class="row" href="#m-${esc(m.id)}"><span>${esc(m.n)}<small>${m.c==="s"?"Senate":"House"}${bv?" · "+bv.q:""}</small></span><span class="tag ${fv==="Yea"?"y":fv==="Nay"?"n":"o"}">${fv==="Yea"?"YES":fv==="Nay"?"NO":"NO VOTE YET"}</span></a>`}).join("")}</div>`:"";
-  const rollHTML=list.length?`<div class="feed">${(big.length?big:list).slice(0,8).map(v=>`<a class="ev" href="${vSrc(v)}"><span class="d">${fmtD(v.date)}</span><span>${v.ch==="s"?"Senate":"House"}: ${esc(plainQ(v.q))}<small>${v.t.Y}–${v.t.N} · ${esc(v.result)}</small></span></a>`).join("")}</div>`:"";
+  const rollHTML=list.length?`<div class="feed">${(big.length?big:list).slice(0,8).map(v=>`<a class="ev" href="#v-${esc(v.id)}"><span class="d">${fmtD(v.date)}</span><span>${v.ch==="s"?"Senate":"House"}: ${esc(plainQ(v.q))}<small>${v.t.Y}–${v.t.N} · ${esc(v.result)}${v.pos?" · "+esc(splitLine(v)):""}</small><small style="color:var(--y)">See how everyone voted</small></span></a>`).join("")}</div>`:"";
   if(!b){
     const sum=(extra&&extra.summary)||"";
     app.innerHTML=`<div class="hint">${esc(info.num)}${info.law?" · became law":""}</div><h1 style="font-size:clamp(18px,4vw,26px)">${esc(info.short||info.title)}</h1>${info.short&&info.short!==info.title?`<p class="hint" style="font-size:14px">Listed on Congress.gov as: ${esc(info.title)}</p>`:""}
@@ -656,18 +686,18 @@ async function updates(){
   ${s?"":`<p class="hint" style="margin-top:10px"><a href="#ballot">Set your state</a> to see how your own members voted on each update.</p>`}
   <h2>NEW BILLS</h2>${nbMine.length||nbTop.length?`<div class="feed">${[...nbMine,...nbTop].map(b=>nbRow(b,mineSet)).join("")}</div>`:'<div class="empty">No new bills loaded yet.</div>'}
   <div class="links" style="margin-top:10px"><a href="#new">See all new bills and search</a></div>
-  <h2>RECENT VOTES ON BILLS</h2><div class="feed">${ev.map(v=>`<a class="ev" href="${vLink(v)||vSrc(v)}"><span class="d">${fmtD(v.date)}</span><span>${esc(vTitle(v))}<small>${v.ch==="s"?"Senate":"House"} · ${esc(plainQ(v.q))} · ${v.t.Y}–${v.t.N}</small></span>${mine(v)}</a>`).join("")||'<div class="empty">No votes loaded yet.</div>'}</div>`;
+  <h2>RECENT VOTES ON BILLS</h2><div class="feed">${ev.map(v=>`<a class="ev" href="#v-${esc(v.id)}"><span class="d">${fmtD(v.date)}</span><span>${esc(vTitle(v))}<small>${v.ch==="s"?"Senate":"House"} · ${esc(plainQ(v.q))} · ${v.t.Y}–${v.t.N}</small></span>${mine(v)}</a>`).join("")||'<div class="empty">No votes loaded yet.</div>'}</div>`;
   wireTopics(()=>{const y=scrollY;updates().then(()=>scrollTo(0,y))});
   app.querySelectorAll(".tg input").forEach(c=>c.onchange=()=>{store.alerts=Object.assign(store.alerts||{},{[c.dataset.k]:c.checked});save();document.getElementById("ok").hidden=!Object.values(store.alerts).some(Boolean)});
 }
 // Back button: steps back through pages viewed in this visit, or up to the parent page.
 const navStack=[location.hash];
 addEventListener("hashchange",()=>{const h=location.hash;if(navStack.length>1&&navStack[navStack.length-2]===h)navStack.pop();else navStack.push(h)});
-function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#vote";if(h.startsWith("a-"))return"#vote";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";if(h==="new")return"#updates";return"#"}
+function parentOf(h){h=h.slice(1);if(h.startsWith("m-")){const m=byId[h.slice(2)];return m?"#s-"+m.s:"#"}if(h.startsWith("h-"))return"#m-"+h.slice(2);if(h.startsWith("l-"))return"#s-"+h.split("-")[1];if(h.startsWith("b-"))return"#vote";if(h.startsWith("a-"))return"#vote";if(h.startsWith("t-")||h.startsWith("g-"))return"#groups";if(h==="new")return"#updates";if(h.startsWith("v-")){const v=VI[h.slice(2)];return v&&vLink(v)?vLink(v):"#updates"}return"#"}
 document.getElementById("bk").onclick=()=>{if(navStack.length>1)history.back();else location.hash=parentOf(location.hash)};
 const _wc=()=>setTimeout(wireContact,0);
-function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="vote"||h==="updates"||h==="groups";const upd=h==="updates"||h==="new";const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&!upd&&h!=="vote"&&!h.startsWith("a-")&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",upd);document.getElementById("nbal").classList.toggle("on",h==="ballot");document.getElementById("nvote").classList.toggle("on",h==="vote"||h.startsWith("a-"));
-  if(h==="ballot")ballot();else if(h==="vote")vote();else if(h.startsWith("a-"))agreePage(h.slice(2));else if(h==="updates")updates();else if(h==="new")newBills();else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);document.getElementById("bk").hidden=!h||h==="ballot"||h==="vote"||h==="updates"||h==="groups";const upd=h==="updates"||h==="new"||h.startsWith("v-");const grp=h==="groups"||h.startsWith("t-")||h.startsWith("g-");document.getElementById("nmap").classList.toggle("on",h!=="ballot"&&!upd&&h!=="vote"&&!h.startsWith("a-")&&!grp);document.getElementById("ngrp").classList.toggle("on",grp);document.getElementById("nupd").classList.toggle("on",upd);document.getElementById("nbal").classList.toggle("on",h==="ballot");document.getElementById("nvote").classList.toggle("on",h==="vote"||h.startsWith("a-"));
+  if(h==="ballot")ballot();else if(h==="vote")vote();else if(h.startsWith("a-"))agreePage(h.slice(2));else if(h==="updates")updates();else if(h==="new")newBills();else if(h.startsWith("v-"))votePage(h.slice(2));else if(h.startsWith("s-"))state(h.slice(2));else if(h.startsWith("m-"))member(h.slice(2));else if(h.startsWith("l-")){const[a,b]=h.slice(2).split("-");legislator(a,b)}else if(h.startsWith("h-"))memHistory(h.slice(2));else if(h.startsWith("b-"))bill(h.slice(2));else if(h.startsWith("g-"))giver(decodeURIComponent(h.slice(2)));else if(h==="groups")groups();else if(h.startsWith("t-"))groups(decodeURIComponent(h.slice(2)));else home();scrollTo(0,0)}
 Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json"),J("data/member_stats.json"),J("data/bills.json"),J("data/portraits.json"),cloudPull()]).then(async([d,vx,meta,stats,bl,pt])=>{PORT=new Set(pt||[]);
   if(!d)throw new Error("members");
   M=d.sort((a,b)=>a.l.localeCompare(b.l));byId=Object.fromEntries(M.map(m=>[m.id,m]));
