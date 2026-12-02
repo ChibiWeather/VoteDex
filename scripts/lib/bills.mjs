@@ -112,7 +112,7 @@ export async function refreshBills(members, voteInfo, key, { budget = 2500 } = {
 const KEEP_INTRO_DAYS = 60, KEEP_ACTION_DAYS = 30, KEEP_MAX = 1200;
 const stamp = d => d.toISOString().replace(/\.\d+Z$/, "Z");
 
-export async function refreshNewBills(voteInfo, key, { budget = 900, details = 350 } = {}) {
+export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 600 } = {}) {
   if (!key) { log("new bills: no DATA_GOV_API_KEY set, skipping"); return; }
   setBudget(HOST, budget, 750);
   const cong = congressOf(new Date().getUTCFullYear());
@@ -165,6 +165,13 @@ export async function refreshNewBills(voteInfo, key, { budget = 900, details = 3
     }
   }
 
+  // Congress.gov can take a day to rename a bill used as a vehicle; the House Clerk's vote
+  // description has the name it was voted on under, so prefer that when it's newer.
+  for (const v of voteInfo.index || []) {
+    const b = bills[v.bill];
+    if (!b || v.ch !== "r" || !v.desc || v.desc === b.title) continue;
+    if (v.date >= (b.latest?.d || "") && !(b.shortAt > v.date)) { b.short = v.desc; b.shortAt = v.date; }
+  }
   const introCut = new Date(Date.now() - KEEP_INTRO_DAYS * 864e5).toISOString().slice(0, 10);
   const actCut = new Date(Date.now() - KEEP_ACTION_DAYS * 864e5).toISOString().slice(0, 10);
   const list = [...byId.values()]

@@ -595,7 +595,7 @@ const nbTopicOK=b=>!(store.topics||[]).length||(AREA_T[b.area]&&store.topics.inc
 async function newBills(){
   app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#new")return;
   const s=store.home,mineSet=new Set(s?delegation(s).map(m=>m.id):[]);let q="",only=false;
-  app.innerHTML=`<h1>New bills</h1><p class="hint">Every bill filed in Congress in the last 60 days, newest first, plus older bills that moved in the last 30 days. Checked every 2 hours${NB.at?`, last on ${new Date(NB.at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}.</p>
+  app.innerHTML=`<h1>New bills</h1><p class="hint">Every bill filed in Congress in the last 60 days, newest first, plus older bills that moved in the last 30 days. Checked every 4 hours${NB.at?`, last on ${new Date(NB.at).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}`:""}.</p>
   <form class="addr" onsubmit="return false"><input id="nbq" placeholder="Search bills, like Epstein or H.R. 4405" autocomplete="off"></form>
   ${s?`<label class="tg"><input type="checkbox" id="nbm">Only bills from ${esc(SN[s])} members</label>`:""}<div id="nbl"></div>`;
   const draw=()=>{const w=q.toLowerCase().replace(/[.\s]/g,"");const list=NB.bills.filter(b=>(!only||mineSet.has(b.sponsor))&&(!w||(b.title+b.num).toLowerCase().replace(/[.\s]/g,"").includes(w)||(byId[b.sponsor]&&byId[b.sponsor].n.toLowerCase().replace(/\s/g,"").includes(w))));
@@ -613,7 +613,7 @@ async function bill(id){
   const rollHTML=list.length?`<div class="feed">${(big.length?big:list).slice(0,8).map(v=>`<a class="ev" href="${vSrc(v)}"><span class="d">${fmtD(v.date)}</span><span>${v.ch==="s"?"Senate":"House"}: ${esc(plainQ(v.q))}<small>${v.t.Y}–${v.t.N} · ${esc(v.result)}</small></span></a>`).join("")}</div>`:"";
   if(!b){
     const sum=(extra&&extra.summary)||"";
-    app.innerHTML=`<div class="hint">${esc(info.num)}${info.law?" · became law":""}</div><h1 style="font-size:clamp(18px,4vw,26px)">${esc(info.title)}</h1>
+    app.innerHTML=`<div class="hint">${esc(info.num)}${info.law?" · became law":""}</div><h1 style="font-size:clamp(18px,4vw,26px)">${esc(info.short||info.title)}</h1>${info.short&&info.short!==info.title?`<p class="hint" style="font-size:14px">Listed on Congress.gov as: ${esc(info.title)}</p>`:""}
     ${info.latest?`<div class="you"><b>Latest:</b> ${esc(info.latest.t)} <span class="hint">(${fmtD(info.latest.d)})</span></div>`:""}
     <h2>WHAT IT DOES</h2>${sum?`<div class="sec" style="white-space:pre-line">${esc(sum.length>1500?sum.slice(0,1500)+"…":sum)}</div><p class="hint" style="font-size:14px">Summary by the Congressional Research Service.</p>`:`<div class="empty">No official summary yet.</div>`}
     ${rollHTML?`<h2>HOW IT MOVED</h2>${rollHTML}`:""}
