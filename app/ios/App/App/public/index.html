@@ -640,11 +640,13 @@ async function bill(id){
   const sp=byId[(b&&b.sponsor)||(info&&info.sponsor)];
   const big=list.filter(v=>v.big);
   const delegationHTML=store.home?`<h2>${esc(SN[store.home]).toUpperCase()} VOTED</h2><div class="log">${delegation(store.home).map(m=>{const bv=billVote(m,id),fv=bv&&bv.raw;return`<a class="row" href="#m-${esc(m.id)}"><span>${esc(m.n)}<small>${m.c==="s"?"Senate":"House"}${bv?" · "+bv.q:""}</small></span><span class="tag ${fv==="Yea"?"y":fv==="Nay"?"n":"o"}">${fv==="Yea"?"YES":fv==="Nay"?"NO":"NO VOTE YET"}</span></a>`}).join("")}</div>`:"";
+  const mv=big[0]||list[0];
+  const everyHTML=mv?`<a class="btn" href="#v-${esc(mv.id)}" style="display:block;text-align:center;text-decoration:none;margin:14px 0 4px">SEE HOW EVERYONE VOTED</a><p class="hint" style="font-size:14px;text-align:center;margin:0 0 8px">${mv.ch==="s"?"Senate":"House"}, ${fmtD(mv.date)}: ${mv.t.Y} yes, ${mv.t.N} no. Tap to see every member, by party.</p>`:"";
   const rollHTML=list.length?`<div class="feed">${(big.length?big:list).slice(0,8).map(v=>`<a class="ev" href="#v-${esc(v.id)}"><span class="d">${fmtD(v.date)}</span><span>${v.ch==="s"?"Senate":"House"}: ${esc(plainQ(v.q))}<small>${v.t.Y}–${v.t.N} · ${esc(v.result)}${v.pos?" · "+esc(splitLine(v)):""}</small><small style="color:var(--y)">See how everyone voted</small></span></a>`).join("")}</div>`:"";
   if(!b){
     const sum=(extra&&extra.summary)||"";
     app.innerHTML=`<div class="hint">${esc(info.num)}${info.law?" · became law":""}</div><h1 style="font-size:clamp(18px,4vw,26px)">${esc(info.short||info.title)}</h1>${info.short&&info.short!==info.title?`<p class="hint" style="font-size:14px">Listed on Congress.gov as: ${esc(info.title)}</p>`:""}
-    ${info.latest?`<div class="you"><b>Latest:</b> ${esc(info.latest.t)} <span class="hint">(${fmtD(info.latest.d)})</span></div>`:""}
+    ${info.latest?`<div class="you"><b>Latest:</b> ${esc(info.latest.t)} <span class="hint">(${fmtD(info.latest.d)})</span></div>`:""}${everyHTML}
     <h2>WHAT IT DOES</h2>${sum?`<div class="sec" style="white-space:pre-line">${esc(sum.length>1500?sum.slice(0,1500)+"…":sum)}</div><p class="hint" style="font-size:14px">Summary by the Congressional Research Service.</p>`:`<div class="empty">No official summary yet.</div>`}
     ${rollHTML?`<h2>HOW IT MOVED</h2>${rollHTML}`:""}
     <h2>HOW WOULD YOU VOTE?</h2>${vbtns({id})}
@@ -653,7 +655,7 @@ async function bill(id){
     <h2>SOURCE</h2><div class="links"><a href="${cg((info.t[0]==="s"?"senate-":"house-")+({hr:"bill",s:"bill",hres:"resolution",sres:"resolution",hjres:"joint-resolution",sjres:"joint-resolution",hconres:"concurrent-resolution",sconres:"concurrent-resolution"}[info.t]||"bill"),info.n)}">Congress.gov ↗</a></div>`;
     wireVotes(()=>{const y=scrollY;bill(id).then(()=>scrollTo(0,y))});return;
   }
-  app.innerHTML=`<div class="hint">${b.num} · ${b.status||"became law"}</div><h1>${esc(b.short)}</h1><p style="font-size:19px">${esc((PLAIN[id]||b).one)}</p>
+  app.innerHTML=`<div class="hint">${b.num} · ${b.status||"became law"}</div><h1>${esc(b.short)}</h1><p style="font-size:19px">${esc((PLAIN[id]||b).one)}</p>${everyHTML}
   ${PLAIN[id]?`<div class="you"><b>What it means for you</b><ul>${PLAIN[id].you.map(x=>`<li>${x}</li>`).join("")}</ul></div>`:""}
   <h2>WHAT IT DOES</h2>
   ${b.secs.length?b.secs.map(s=>`<div class="sec"><b>${s[0]}</b> ${s[1]}</div>`).join(""):`<div class="sec">${esc(b.one)}</div>`}
