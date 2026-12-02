@@ -367,7 +367,11 @@ const cloudPull=()=>cloud?cloud.get({key:"poc-ballot"}).then(r=>{const mine=stor
 // member's final-passage vote on a bill, if loaded
 function billVote(m,billId){const f=finalOf(m,BVR[billId]);return f?{raw:f.k==="Y"?"Yea":"Nay",q:plainQ(f.v.q)}:null}
 function finalVote(m,billId){const f=finalOf(m,BVR[billId]);return f?(f.k==="Y"?"Yea":"Nay"):null}
-function agree(m){let a=0,n=0;BILLS.forEach(b=>{const u=store.v[b.id];if(!u)return;const fv=finalVote(m,b.id);if(!fv)return;n++;if((fv==="Yea")===(u==="Y"))a++});return{a,n}}
+// Every bill you've voted on counts, from the main list or any bill page.
+const billInfo=id=>BB[id]||BL[id]||(NB&&NB.by[id])||null;
+const ballotIds=()=>[...new Set(BILLS.map(b=>b.id).concat(Object.keys(store.v||{})))];
+const loadBallot=()=>Promise.all(ballotIds().filter(id=>!BVR[id]).map(votesOnBill));
+function agree(m){let a=0,n=0;Object.keys(store.v||{}).forEach(id=>{const u=store.v[id];const fv=finalVote(m,id);if(!fv)return;n++;if((fv==="Yea")===(u==="Y"))a++});return{a,n}}
 const vbtns=b=>`<span class="vb" data-b="${b.id}"><button class="vbtn y ${store.v[b.id]==="Y"?"on":""}" data-v="Y">YES</button><button class="vbtn n ${store.v[b.id]==="N"?"on":""}" data-v="N">NO</button></span>`;
 function wireVotes(after){app.querySelectorAll(".vb").forEach(w=>w.querySelectorAll("button").forEach(bt=>bt.onclick=()=>{const id=w.dataset.b,v=bt.dataset.v;if(store.v[id]===v)delete store.v[id];else store.v[id]=v;save();after()}))}
 function scoreRow(m){const{a,n}=agree(m);return`<a class="pl" href="#a-${esc(m.id)}"><span class="num">${esc(jersey(m))}</span>${ava(m)}<b>${esc(m.n)}</b><span class="pct">${n?a+"/"+n:"—"}</span><small>${n?"agree with you":"no shared votes yet"}</small></a>`}
@@ -479,7 +483,7 @@ function vote(){
   const del=s?delegation(s):[];
   app.innerHTML=`<h1>How would you vote?</h1><p class="hint">Vote Yes or No on real bills Congress voted on, then see which members agree with you. ${voted} of ${BILLS.length} voted${voted?` · <a href="#" id="clr">clear my votes</a>`:""}</p>
   <h2>DO THEY AGREE WITH YOU?</h2>${del.length?`<div class="score">${del.map(scoreRow).join("")}</div>
-  <p class="hint" style="font-size:14px;margin-top:10px">Your ${esc(SN[s])} members. Tap one to see where they voted with you and against you. Only bills you voted on count, using each member's final Yes or No vote from the official roll calls.</p>`
+  <p class="hint" style="font-size:14px;margin-top:10px">Your ${esc(SN[s])} members. Tap one to see where they voted with you and against you. Only bills you voted on count (here or on any bill page), using each member's final Yes or No vote from the official roll calls.</p>`
   :`<p class="hint"><a href="#ballot">Add your ZIP</a> to see your own members here. You can also check anyone from their page.</p>`}
   <h2>TOPICS I FOLLOW</h2>${topicChips()}
   <h2>THE BILLS</h2><div class="log">${BILLS.filter(b=>follows(b.id)).map(b=>`<div class="ballot"><div><div class="t">${esc(b.short)}</div><div class="hint" style="margin:4px 0 0">${esc(b.one)}</div></div><div class="vb-wrap" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${vbtns(b)}<a href="#b-${b.id}" style="margin-left:auto">Read more ›</a></div></div>`).join("")}</div>
@@ -488,13 +492,14 @@ function vote(){
   const re=()=>{const y=scrollY;vote();scrollTo(0,y)};wireVotes(re);wireTopics(re);
 }
 // One member vs. you, bill by bill.
-function agreePage(id){
+async function agreePage(id){
   const m=byId[id];if(!m){app.innerHTML="<p>Not found.</p>";return}
+  if(ballotIds().some(x=>!BVR[x])){app.innerHTML=`<p class="hint">Loading…</p>`;await Promise.all([loadBallot(),Object.keys(store.v||{}).some(x=>!BB[x]&&!BL[x])?loadNB():null]);if(location.hash!=="#a-"+id)return}
   const rows={with:[],against:[],none:[]};let open=0;
-  for(const b of BILLS){const u=store.v[b.id];if(!u){open++;continue}const fv=finalVote(m,b.id);
+  for(const bid of ballotIds()){const b=billInfo(bid);if(!b)continue;const u=store.v[bid];if(!u){open++;continue}const fv=finalVote(m,bid);
     (fv?((fv==="Yea")===(u==="Y")?rows.with:rows.against):rows.none).push({b,u,fv})}
   const n=rows.with.length+rows.against.length;
-  const row=({b,u,fv})=>`<a class="row" href="#b-${b.id}" style="color:inherit"><span>${esc(b.short)}<small>You: ${u==="Y"?"Yes":"No"} · ${esc(m.l||m.n)}: ${fv?(fv==="Yea"?"Yes":"No"):"no final vote"}</small></span><span class="tag ${fv?((fv==="Yea")===(u==="Y")?"y":"n"):""}">${fv?((fv==="Yea")===(u==="Y")?"SAME":"DIFF"):"—"}</span></a>`;
+  const row=({b,u,fv})=>`<a class="row" href="#b-${b.id}" style="color:inherit"><span>${esc(b.short||b.title)}<small>You: ${u==="Y"?"Yes":"No"} · ${esc(m.l||m.n)}: ${fv?(fv==="Yea"?"Yes":"No"):"no final vote"}</small></span><span class="tag ${fv?((fv==="Yea")===(u==="Y")?"y":"n"):""}">${fv?((fv==="Yea")===(u==="Y")?"SAME":"DIFF"):"—"}</span></a>`;
   app.innerHTML=`<div class="card"><div class="top">${ava(m)}<div><div class="nm">${esc(m.n)}</div><div class="pos">${PN[m.p]||""} · ${m.c==="s"?"Senator":"Rep"} · ${esc(SN[m.s])}</div></div><div class="jersey">${n?Math.round(rows.with.length/n*100)+"%":"—"}<small>WITH YOU</small></div></div></div>
   <p class="hint" style="margin-top:12px">${n?`Voted the same as you on <b style="color:var(--ink)">${rows.with.length} of ${n}</b> bills you both voted on.`:"No bills you've both voted on yet."} <a href="#m-${esc(m.id)}">Full profile ›</a></p>
   ${rows.with.length?`<h2>VOTED WITH YOU</h2><div class="log">${rows.with.map(row).join("")}</div>`:""}
@@ -707,7 +712,7 @@ Promise.all([J("data/members.json"),J("data/votes/index.json"),J("data/meta.json
   VX=vx||[];VI=Object.fromEntries(VX.map(v=>[v.id,v]));META=meta||{};STATS=stats||{};BL=bl||{};
   const up=[META.votes,META.members].filter(Boolean).sort().pop();
   document.getElementById("foot").textContent=`Members and votes come from congress-legislators, the House Clerk and the Senate; bills from Congress.gov; money from the FEC; state lawmakers from Open States.${up?" Updated "+fmtD(up.slice(0,10))+".":""} A dash means there's no record for that yet.`;document.getElementById("foot").insertAdjacentHTML("beforeend",' · <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a>');
-  await Promise.all(BILLS.map(b=>votesOnBill(b.id)));
+  await loadBallot();
   addEventListener("hashchange",route);route();
   if(cloud)cloud.addListener("change",e=>{if(e&&e.key==="poc-ballot"&&fromCloud(e.value))route()})}).catch(()=>{const off=navigator.onLine===false;document.getElementById("foot").innerHTML='<a href="privacy.html">Privacy</a> · <a href="support.html">Support</a>';app.innerHTML=`<h1>${off?"You're offline":"Can't reach VoteDex"}</h1><div class="empty">${off?"VoteDex needs an internet connection to load the latest bills, votes and campaign money. Connect to Wi-Fi or cellular data and try again.":"VoteDex couldn't load the latest bills and votes. Check your connection and try again in a moment."}</div><button class="btn" id="retry" type="button">TRY AGAIN</button>`;document.getElementById("retry").onclick=()=>location.reload();addEventListener("online",()=>location.reload(),{once:true})});
 }
