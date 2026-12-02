@@ -683,7 +683,7 @@ async function updates(){
   const ev=VX.filter(v=>v.big&&(!(store.topics||[]).length||(v.bill&&billTopics(v.bill).some(t=>store.topics.includes(t))))).slice(0,30);
   let recap="";
   if(ev.length){const end=new Date(ev[0].date+"T12:00:00"),mon=new Date(end);mon.setDate(end.getDate()-((end.getDay()+6)%7));const ms=mon.toISOString().slice(0,10),wk=ev.filter(e=>e.date>=ms);
-    recap=`<div class="you"><b>Week of ${fmtD(ms)}</b> <span class="hint">(latest week with votes)</span><ul>${wk.slice(0,8).map(v=>`<li><b>${esc(vTitle(v))}</b>: ${v.ch==="s"?"Senate":"House"} vote to ${esc(plainQ(v.q).replace(/^Vote to /,"").toLowerCase())}, ${v.t.Y}–${v.t.N} (${esc(v.result.toLowerCase())}).${s?" "+mine(v).replace(/<[^>]+>/g,"")+".":""}</li>`).join("")}</ul></div>`}
+    recap=`<div class="you"><b>Week of ${fmtD(ms)}</b> <span class="hint">(latest week with votes)</span><ul>${wk.slice(0,8).map(v=>`<li><b>${esc(vTitle(v))}</b>: ${v.ch==="s"?"Senate":"House"} vote to ${esc(plainQ(v.q).replace(/^Vote to /,"").toLowerCase())}, ${v.t.Y}–${v.t.N} (${esc(v.result.toLowerCase())}).${s?" "+mine(v).replace(/<[^>]+>/g,"")+".":""} <a href="#v-${esc(v.id)}" style="color:var(--y);font-weight:800;white-space:nowrap">See who voted ›</a></li>`).join("")}</ul></div>`}
   app.innerHTML=`<h1>Updates</h1>
   <h2>60-SECOND RECAP</h2>${recap||'<div class="empty">Nothing in your topics yet.</div>'}
   <h2>TOPICS I FOLLOW</h2>${topicChips()}<p class="hint" style="font-size:14px">Pick topics to only see those bills. None picked shows everything.</p>
