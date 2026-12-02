@@ -119,6 +119,7 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
   const bills = readJSON("bills.json", {});
   const nb = readJSON("new_bills.json", { at: null, bills: [] });
   const byId = new Map(nb.bills.map(b => [b.id, b]));
+  const seen = nb.seen || {}; // bills already looked up that were too old to list, so they aren't fetched again
   const started = new Date();
   // Look back from the last successful check, with an hour of overlap; 5 days on the first run.
   const since = nb.at ? new Date(new Date(nb.at) - 36e5) : new Date(Date.now() - 5 * 864e5);
@@ -142,7 +143,7 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
   // Bills that got a roll-call vote but aren't in bills.json yet (so today's votes have titles).
   const voted = (voteInfo.billsWithVotes || []).filter(id => split(id) && !bills[id]);
   let fetched = 0, moved = 0;
-  const need = [...new Set([...voted, ...changed.filter(c => !byId.get(c.id)?.intro && !bills[c.id]?.intro).map(c => c.id)])];
+  const need = [...new Set([...voted, ...changed.filter(c => !byId.get(c.id)?.intro && !bills[c.id]?.intro && !seen[c.id]).map(c => c.id)])];
   for (const id of need) {
     if (fetched >= details || budgetLeft(HOST) < 20) break;
     try {
@@ -153,6 +154,7 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
       byId.set(id, { ...(byId.get(id) || {}), ...pick(b) });
     } catch (e) {
       if (e instanceof OutOfBudget) break;
+      if (/^404/.test(e.message)) { seen[id] = started.toISOString().slice(0, 10); fetched++; continue; }
       log(`new bills: ${id} failed: ${e.message}`);
     }
   }
@@ -172,15 +174,23 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
     if (!b || v.ch !== "r" || !v.desc || v.desc === b.title) continue;
     if (v.date >= (b.latest?.d || "") && !(b.shortAt > v.date)) { b.short = v.desc; b.shortAt = v.date; }
   }
+  // A roll-call vote newer than Congress.gov's latest action becomes the latest action.
+  for (const v of voteInfo.index || []) {
+    const b = bills[v.bill];
+    if (b && v.date > (b.latest?.d || "")) b.latest = { d: v.date, t: `${v.ch === "s" ? "Senate" : "House"}: ${v.q}. ${v.result}.` };
+  }
   const introCut = new Date(Date.now() - KEEP_INTRO_DAYS * 864e5).toISOString().slice(0, 10);
   const actCut = new Date(Date.now() - KEEP_ACTION_DAYS * 864e5).toISOString().slice(0, 10);
   const list = [...byId.values()]
     .filter(b => b.intro && (b.intro >= introCut || (b.latest?.d || "") >= actCut))
     .sort((a, b) => (b.intro || "").localeCompare(a.intro || "") || b.n - a.n)
     .slice(0, KEEP_MAX);
+  const kept = new Set(list.map(b => b.id));
+  for (const id of byId.keys()) if (!kept.has(id)) seen[id] = seen[id] || started.toISOString().slice(0, 10);
+  for (const id in seen) if (kept.has(id) || Date.now() - new Date(seen[id]) > KEEP_INTRO_DAYS * 864e5) delete seen[id];
   // Only move the "last checked" mark forward when the whole list was read and every new bill fetched.
   const caughtUp = complete && need.length <= fetched;
-  writeJSON("new_bills.json", { at: caughtUp ? stamp(started) : nb.at, bills: list });
+  writeJSON("new_bills.json", { at: caughtUp ? stamp(started) : nb.at, bills: list, seen });
   writeJSON("bills.json", bills);
   log(`new bills: ${changed.length} changed since ${stamp(since)}, ${fetched} looked up, ${moved} tracked bills moved, ${list.length} kept${caughtUp ? "" : " (not caught up yet, next run continues)"}`);
 }
