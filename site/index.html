@@ -586,7 +586,7 @@ async function member(id){
    <div>${st?`<b>${st.laws}</b>`:na}<span>Became law</span></div>
   </div></div>
   ${spon.length?`<h2>HIGHLIGHT</h2><div class="log">${spon.map(b=>`<a class="row" href="#b-${b.id}"><span>Sponsored ${esc(b.short)}<small>${b.num} · became law</small></span><span class="tag y">LAW</span></a>`).join("")}</div>`:""}
-  <h2>RECENT VOTES</h2>${key.length?`<div class="log">${key.slice(0,5).map(({v,k})=>`<a class="row" ${vLink(v)?`href="${vLink(v)}"`:""}><span>${esc(plainQ(v.q))}<small>${esc(vTitle(v))} · ${fmtD(v.date)}</small></span><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span></a>`).join("")}</div>
+  <h2>RECENT VOTES</h2>${key.length?`<div class="log">${key.slice(0,5).map(({v,k})=>`<a class="row" href="#v-${esc(v.id)}"><span><b>${esc(vTitle(v))}</b><small>${esc(plainQ(v.q))} · ${fmtD(v.date)}</small></span><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span></a>`).join("")}</div>
   <p class="hint" style="font-size:14px;margin-top:8px">${vs.length} roll calls this Congress · missed ${missed}</p>`:`<div class="empty">No votes loaded yet.</div>`}
   <a class="btn" href="#h-${esc(m.id)}">FULL VOTE HISTORY ›</a>
   <h2>WHO'S PAYING</h2>${T?`<div class="stats" style="border:2px solid var(--line)">
@@ -616,7 +616,7 @@ async function memHistory(id,f){
   const yr={};shown.forEach(x=>{const y=x.v.date.slice(0,4);(yr[y]=yr[y]||[]).push(x)});
   app.innerHTML=`<a href="#m-${esc(m.id)}" class="hint">‹ ${esc(m.n)}</a><h1>Vote history</h1>
   <div class="chips">${[["key","Bills"],["all","Every vote"],["yes","Yes"],["no","No"],["broke","Broke with party"],["missed","Missed"]].map(([k,t])=>`<button class="chip2 ${f===k?"on":""}" data-f="${k}">${t} <b>${cnt[k]}</b></button>`).join("")}</div>
-  ${Object.keys(yr).sort().reverse().map(y=>`<h2>${y}</h2><div class="log">${yr[y].map(({v,k})=>`<div class="row"><span>${vLink(v)?`<a href="${vLink(v)}">${esc(plainQ(v.q))}</a>`:esc(plainQ(v.q))}<small>${esc(vTitle(v))} · ${fmtD(v.date)}${broke({v,k})?` · <b style="color:var(--y)">broke with party</b>`:""} · <a href="${vSrc(v)}">official record ↗</a></small></span><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span></div>`).join("")}</div>`).join("")||`<div class="empty">No votes here.</div>`}
+  ${Object.keys(yr).sort().reverse().map(y=>`<h2>${y}</h2><div class="log">${yr[y].map(({v,k})=>`<div class="row"><span><a href="#v-${esc(v.id)}"><b>${esc(vTitle(v))}</b></a><small>${esc(plainQ(v.q))} · ${fmtD(v.date)}${broke({v,k})?` · <b style="color:var(--y)">broke with party</b>`:""} · <a href="${vSrc(v)}">official record ↗</a></small></span><span class="tag ${TAG[k][1]}">${TAG[k][0]}</span></div>`).join("")}</div>`).join("")||`<div class="empty">No votes here.</div>`}
   ${vs.length>shown.length?`<p class="hint">Showing the latest ${shown.length} of ${vs.length}.</p>`:""}
   <h2>OLDER VOTES</h2><div class="empty">This page covers the current Congress. Older votes are on these sites:
    <div class="links"><a href="https://www.govtrack.us/congress/members/${slug(m,"_")}/${esc(m.gt)}">GovTrack votes ↗</a><a href="https://www.congress.gov/member/${slug(m,"-")}/${esc(m.id)}">Congress.gov ↗</a></div></div>`;
@@ -626,6 +626,14 @@ async function memHistory(id,f){
 let NB=null;const loadNB=()=>NB?Promise.resolve(NB):J("data/new_bills.json").then(d=>{NB={at:d&&d.at,bills:(d&&d.bills)||[]};NB.by=Object.fromEntries(NB.bills.map(b=>[b.id,b]));return NB});
 const nbRow=(b,mineSet)=>{const sp=byId[b.sponsor];return`<a class="ev" href="#b-${esc(b.id)}"><span class="d">${b.intro?fmtD(b.intro):""}</span><span>${esc(b.num)}: ${esc(b.title.length>110?b.title.slice(0,108)+"…":b.title)}<small>${sp?`By ${esc(sp.n)} (${esc(sp.p)}-${esc(sp.s)})${mineSet&&mineSet.has(sp.id)?' · <b style="color:var(--y)">YOUR MEMBER</b>':""}`:"Sponsor not listed yet"}${b.latest?" · Latest: "+esc(b.latest.t.length>80?b.latest.t.slice(0,78)+"…":b.latest.t):""}</small></span></a>`};
 const nbTopicOK=b=>!(store.topics||[]).length||(AREA_T[b.area]&&store.topics.includes(AREA_T[b.area]));
+// Search every bill VoteDex knows: the main list, bills with votes or laws, and new bills.
+function allBills(){const o={};for(const b of NB.bills)o[b.id]=b;for(const id in BL)o[id]=Object.assign({},o[id]||{},BL[id]);for(const b of BILLS)o[b.id]=Object.assign({},o[b.id]||{},{id:b.id,num:b.num,title:b.short,short:b.short,sponsor:b.sponsor});return Object.values(o)}
+function wireBillSearch(mineSet){const el=document.getElementById("bq"),out=document.getElementById("bqr");if(!el)return;let all=null;
+  el.oninput=()=>{const raw=el.value.trim().toLowerCase();if(raw.length<2){out.innerHTML="";return}all=all||allBills();
+    const w=raw.replace(/[.\s]/g,""),words=raw.split(/\s+/);
+    const hit=b=>{const num=(b.num||"").toLowerCase().replace(/[.\s]/g,"");if(num===w||b.id===w)return 3;const t=((b.short||"")+" "+(b.title||"")).toLowerCase();if(words.every(x=>t.includes(x)))return 2;const sp=byId[b.sponsor];return sp&&words.every(x=>sp.n.toLowerCase().includes(x))?1:0};
+    const list=all.map(b=>[hit(b),b]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||((b[1].latest&&b[1].latest.d)||"").localeCompare((a[1].latest&&a[1].latest.d)||"")).map(x=>x[1]);
+    out.innerHTML=`<p class="hint">${list.length?`${list.length} bill${list.length===1?"":"s"} found${list.length>25?", showing 25":""}`:"No bills match. Try another word."}</p>${list.length?`<div class="feed">${list.slice(0,25).map(b=>nbRow(Object.assign({intro:b.intro||"",title:b.short||b.title||""},b,{title:b.short||b.title||""}),mineSet)).join("")}</div>`:""}`}}
 async function newBills(){
   app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#new")return;
   const s=store.home,mineSet=new Set(s?delegation(s).map(m=>m.id):[]);let q="",only=false;
@@ -685,6 +693,7 @@ async function updates(){
   if(ev.length){const end=new Date(ev[0].date+"T12:00:00"),mon=new Date(end);mon.setDate(end.getDate()-((end.getDay()+6)%7));const ms=mon.toISOString().slice(0,10),wk=ev.filter(e=>e.date>=ms);
     recap=`<div class="you"><b>Week of ${fmtD(ms)}</b> <span class="hint">(latest week with votes)</span><ul>${wk.slice(0,8).map(v=>`<li><b>${esc(vTitle(v))}</b>: ${v.ch==="s"?"Senate":"House"} vote to ${esc(plainQ(v.q).replace(/^Vote to /,"").toLowerCase())}, ${v.t.Y}–${v.t.N} (${esc(v.result.toLowerCase())}).${s?" "+mine(v).replace(/<[^>]+>/g,"")+".":""} <a href="#v-${esc(v.id)}" style="color:var(--y);font-weight:800;white-space:nowrap">See who voted ›</a></li>`).join("")}</ul></div>`}
   app.innerHTML=`<h1>Updates</h1>
+  <form class="addr" onsubmit="return false"><input id="bq" type="search" placeholder="Search bills, like Epstein or H.R. 185" autocomplete="off"></form><div id="bqr"></div>
   <h2>60-SECOND RECAP</h2>${recap||'<div class="empty">Nothing in your topics yet.</div>'}
   <h2>TOPICS I FOLLOW</h2>${topicChips()}<p class="hint" style="font-size:14px">Pick topics to only see those bills. None picked shows everything.</p>
   ${NATIVE?"":fold("NOTIFY ME",`<div class="log">
@@ -695,6 +704,7 @@ async function updates(){
   <div class="links" style="margin-top:10px"><a href="#new">See all new bills and search</a></div>
   <h2>RECENT VOTES ON BILLS</h2><div class="feed">${ev.map(v=>`<a class="ev" href="#v-${esc(v.id)}"><span class="d">${fmtD(v.date)}</span><span>${esc(vTitle(v))}<small>${v.ch==="s"?"Senate":"House"} · ${esc(plainQ(v.q))} · ${v.t.Y}–${v.t.N}</small></span>${mine(v)}</a>`).join("")||'<div class="empty">No votes loaded yet.</div>'}</div>`;
   wireTopics(()=>{const y=scrollY;updates().then(()=>scrollTo(0,y))});
+  wireBillSearch(mineSet);
   app.querySelectorAll(".tg input").forEach(c=>c.onchange=()=>{store.alerts=Object.assign(store.alerts||{},{[c.dataset.k]:c.checked});save();document.getElementById("ok").hidden=!Object.values(store.alerts).some(Boolean)});
 }
 // Back button: steps back through pages viewed in this visit, or up to the parent page.
