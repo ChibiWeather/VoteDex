@@ -3,7 +3,7 @@ name: Refresh data and publish
 on:
   schedule:
     - cron: "17 10 * * *"   # every day, about 5:17 AM Eastern: everything
-    # Every 4 hours the rest of the day: just new votes and new or moving bills (a few minutes).
+    # Every 4 hours the rest of the day: new votes, new or moving bills, and the House floor schedule (a few minutes).
     # GitHub sometimes starts scheduled runs late or skips one, so frequent runs also cover for that.
     - cron: "47 2,6,14,18,22 * * *"
   workflow_dispatch:         # "Run workflow" button on the Actions tab
@@ -44,7 +44,7 @@ jobs:
         env:
           DATA_GOV_API_KEY: ${{ secrets.DATA_GOV_API_KEY }}
           OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
-        run: node scripts/refresh.mjs ${{ github.event.schedule == '47 2,6,14,18,22 * * *' && 'votes newbills' || github.event.inputs.parts || '' }}
+        run: node scripts/refresh.mjs ${{ github.event.schedule == '47 2,6,14,18,22 * * *' && 'votes newbills upcoming' || github.event.inputs.parts || '' }}
       - name: Save data to the repo
         if: github.event_name != 'push'
         run: |
