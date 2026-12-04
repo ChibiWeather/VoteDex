@@ -5,6 +5,7 @@ import { refreshMembers } from "./lib/members.mjs";
 import { refreshVotes, buildVoteFiles } from "./lib/votes.mjs";
 import { refreshDonors } from "./lib/donors.mjs";
 import { refreshBills, refreshNewBills } from "./lib/bills.mjs";
+import { refreshUpcoming } from "./lib/upcoming.mjs";
 import { refreshStates } from "./lib/states.mjs";
 import { refreshPortraits } from "./lib/portraits.mjs";
 import { buildZips } from "./lib/zips.mjs";
@@ -36,6 +37,8 @@ if (want("votes")) { try { voteInfo = await refreshVotes(members); stamp("votes"
 else voteInfo = buildVoteFiles(members);
 
 if (want("newbills")) { try { await refreshNewBills(voteInfo, key); if (key) stamp("newbills"); } catch (e) { log(`new bills failed: ${e.message}`); } }
+// Bills on the House floor schedule for this week and next ("Coming up for a vote").
+if (want("upcoming")) { try { await refreshUpcoming(voteInfo, key); stamp("upcoming"); } catch (e) { log(`upcoming failed: ${e.message}`); } }
 if (want("bills")) { try { await refreshBills(members, voteInfo, key); if (key) stamp("bills"); } catch (e) { log(`bills failed: ${e.message}`); } }
 if (want("donors")) { try { await refreshDonors(members, key); if (key) stamp("donors"); } catch (e) { log(`donors failed: ${e.message}`); } }
 if (want("contacts")) { try { await refreshContacts(members, key, { budget: only.has("contacts") ? 800 : 150 }); } catch (e) { log(`contacts failed: ${e.message}`); } }
