@@ -628,16 +628,33 @@ async function memHistory(id,f){
 }
 // Newly filed and recently moving bills, refreshed every couple of hours.
 let NB=null;const loadNB=()=>NB?Promise.resolve(NB):J("data/new_bills.json").then(d=>{NB={at:d&&d.at,bills:(d&&d.bills)||[]};NB.by=Object.fromEntries(NB.bills.map(b=>[b.id,b]));return NB});
-const nbRow=(b,mineSet)=>{const sp=byId[b.sponsor];return`<a class="ev" href="#b-${esc(b.id)}"><span class="d">${b.intro?fmtD(b.intro):""}</span><span>${esc(b.num)}: ${esc(b.title.length>110?b.title.slice(0,108)+"…":b.title)}<small>${sp?`By ${esc(sp.n)} (${esc(sp.p)}-${esc(sp.s)})${mineSet&&mineSet.has(sp.id)?' · <b style="color:var(--y)">YOUR MEMBER</b>':""}`:"Sponsor not listed yet"}${b.latest?" · Latest: "+esc(b.latest.t.length>80?b.latest.t.slice(0,78)+"…":b.latest.t):""}</small></span></a>`};
+const nbRow=(b,mineSet)=>{const sp=byId[b.sponsor];return`<a class="ev" href="#b-${esc(b.id)}"><span class="d">${b.intro?fmtD(b.intro):""}</span><span>${esc(b.num)}: ${esc(b.title.length>110?b.title.slice(0,108)+"…":b.title)}<small>${sp?`By ${esc(sp.n)} (${esc(sp.p)}-${esc(sp.s)})${mineSet&&mineSet.has(sp.id)?' · <b style="color:var(--y)">YOUR MEMBER</b>':""}`:b.intro?"Sponsor not listed yet":""}${b.latest?(sp||b.intro?" · ":"")+"Latest: "+esc(b.latest.t.length>80?b.latest.t.slice(0,78)+"…":b.latest.t):""}</small></span></a>`};
 const nbTopicOK=b=>!(store.topics||[]).length||(AREA_T[b.area]&&store.topics.includes(AREA_T[b.area]));
-// Search every bill VoteDex knows: the main list, bills with votes or laws, and new bills.
-function allBills(){const o={};for(const b of NB.bills)o[b.id]=b;for(const id in BL)o[id]=Object.assign({},o[id]||{},BL[id]);for(const b of BILLS)o[b.id]=Object.assign({},o[b.id]||{},{id:b.id,num:b.num,title:b.short,short:b.short,sponsor:b.sponsor});return Object.values(o)}
+// Search every bill in this Congress: the main list, bills with votes or laws, new bills, and the
+// full bill list (loaded the first time someone searches).
+const BNUM={hr:"H.R.",s:"S.",hres:"H.Res.",sres:"S.Res.",hjres:"H.J.Res.",sjres:"S.J.Res.",hconres:"H.Con.Res.",sconres:"S.Con.Res."};
+const idParts=id=>{const m=/^([a-z]+)(\d+)$/.exec(id)||[];return{t:m[1]||"",n:+m[2]||0,num:(BNUM[m[1]]||String(m[1]||"").toUpperCase())+" "+(m[2]||"")}};
+let BIX=null;const loadBIX=()=>BIX?Promise.resolve(BIX):J("data/bill_index.json").then(d=>{BIX={};for(const r of(d&&d.rows)||[])BIX[r[0]]=Object.assign(idParts(r[0]),{id:r[0],title:r[1],latest:r[2]?{d:r[2],t:r[3]}:null,w:r[4]||""});return BIX});
+function allBills(){const o={};for(const id in BIX||{})o[id]=BIX[id];const add=(id,b)=>{o[id]=Object.assign({},o[id]||{},b)};for(const b of NB.bills)add(b.id,b);for(const id in BL)add(id,BL[id]);for(const b of BILLS)add(b.id,{id:b.id,num:b.num,title:b.short,short:b.short,sponsor:b.sponsor});return Object.values(o)}
+// Words that mean the same thing in bill titles, so "china cars" finds "Chinese vehicles".
+const SAME=[["china","chinese","prc"],["car","vehicle","automobile","auto","ev"],["gun","firearm"],["kid","child","children","minor"],["vet","veteran"],["drug","medication","prescription"],["immigrant","alien","migrant"],["ai","artificial"]];
+const stem=x=>x.length>4&&x.endsWith("ies")?x.slice(0,-3)+"y":x.length>3&&/(ss|us|is)$/.test(x)?x:x.length>3&&x.endsWith("s")?x.slice(0,-1):x;
+const wordsOf=t=>String(t||"").toLowerCase().replace(/['’]s\b/g,"").split(/[^a-z0-9]+/).filter(Boolean).map(stem);
+const variants=x=>{const s=stem(x),g=SAME.find(g=>g.includes(s));return g||[s]};
+// 3 = bill number, 2 = every word in the title, 1 = every word in the title or summary, or the sponsor's name.
+function billHit(b,raw){const w=raw.replace(/[.\s]/g,"");const num=(b.num||"").toLowerCase().replace(/[.\s]/g,"");if(num===w||b.id===w)return 3;
+  const q=raw.split(/\s+/).map(x=>x.replace(/[^a-z0-9]/g,"")).filter(Boolean);if(!q.length)return 0;
+  const tw=new Set(wordsOf((b.short||"")+" "+(b.title||"")));
+  // The last word may still be half typed, so it also matches the start of a word.
+  const has=(set,x,i)=>variants(x).some(v=>set.has(v))||(i===q.length-1&&x.length>2&&[...set].some(t=>t.startsWith(x)));
+  if(q.every((x,i)=>has(tw,x,i)))return 2;
+  if(b.w){const sw=new Set([...tw,...wordsOf(b.w)]);if(q.every((x,i)=>has(sw,x,i)))return 1}
+  const sp=byId[b.sponsor];return sp&&q.every(x=>sp.n.toLowerCase().includes(x))?1:0}
 function wireBillSearch(mineSet){const el=document.getElementById("bq"),out=document.getElementById("bqr");if(!el)return;let all=null;
-  el.oninput=()=>{const raw=el.value.trim().toLowerCase();if(raw.length<2){out.innerHTML="";return}all=all||allBills();
-    const w=raw.replace(/[.\s]/g,""),words=raw.split(/\s+/);
-    const hit=b=>{const num=(b.num||"").toLowerCase().replace(/[.\s]/g,"");if(num===w||b.id===w)return 3;const t=((b.short||"")+" "+(b.title||"")).toLowerCase();if(words.every(x=>t.includes(x)))return 2;const sp=byId[b.sponsor];return sp&&words.every(x=>sp.n.toLowerCase().includes(x))?1:0};
-    const list=all.map(b=>[hit(b),b]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||((b[1].latest&&b[1].latest.d)||"").localeCompare((a[1].latest&&a[1].latest.d)||"")).map(x=>x[1]);
-    out.innerHTML=`<p class="hint">${list.length?`${list.length} bill${list.length===1?"":"s"} found${list.length>25?", showing 25":""}`:"No bills match. Try another word."}</p>${list.length?`<div class="feed">${list.slice(0,25).map(b=>nbRow(Object.assign({intro:b.intro||"",title:b.short||b.title||""},b,{title:b.short||b.title||""}),mineSet)).join("")}</div>`:""}`}}
+  const draw=()=>{const raw=el.value.trim().toLowerCase();if(raw.length<2){out.innerHTML="";return}all=all||allBills();
+    const list=all.map(b=>[billHit(b,raw),b]).filter(x=>x[0]).sort((a,b)=>b[0]-a[0]||((b[1].latest&&b[1].latest.d)||"").localeCompare((a[1].latest&&a[1].latest.d)||"")).map(x=>x[1]);
+    out.innerHTML=`<p class="hint">${list.length?`${list.length} bill${list.length===1?"":"s"} found${list.length>25?", showing 25":""}`:BIX?"No bills match. Try another word.":"Searching…"}</p>${list.length?`<div class="feed">${list.slice(0,25).map(b=>nbRow(Object.assign({intro:b.intro||"",title:b.short||b.title||""},b,{title:b.short||b.title||""}),mineSet)).join("")}</div>`:""}`};
+  el.oninput=()=>{draw();if(!BIX)loadBIX().then(()=>{all=null;draw()})}}
 async function newBills(){
   app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#new")return;
   const s=store.home,mineSet=new Set(s?delegation(s).map(m=>m.id):[]);let q="",only=false;
@@ -650,6 +667,7 @@ async function newBills(){
 }
 async function bill(id){
   let b=BB[id],info=BL[id];if(!b&&!info){app.innerHTML=`<p class="hint">Loading…</p>`;await loadNB();if(location.hash!=="#b-"+id)return;info=NB.by[id]}
+  if(!b&&!info){await loadBIX();if(location.hash!=="#b-"+id)return;info=BIX[id]}
   if(!b&&!info){app.innerHTML="<p>Not found.</p>";return}
   app.innerHTML=`<p class="hint">Loading…</p>`;
   const[list,extra]=await Promise.all([votesOnBill(id),b?null:J(`data/bills/${id}.json`)]);if(location.hash!=="#b-"+id)return;
