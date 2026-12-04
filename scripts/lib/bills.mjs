@@ -143,7 +143,10 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
   // Bills that got a roll-call vote but aren't in bills.json yet (so today's votes have titles).
   const voted = (voteInfo.billsWithVotes || []).filter(id => split(id) && !bills[id]);
   let fetched = 0, moved = 0;
-  const need = [...new Set([...voted, ...changed.filter(c => !byId.get(c.id)?.intro && !bills[c.id]?.intro && !seen[c.id]).map(c => c.id)])];
+  // An older bill dropped from the list (kept in "seen") comes back as soon as it gets a new action.
+  const actCut = new Date(Date.now() - KEEP_ACTION_DAYS * 864e5).toISOString().slice(0, 10);
+  const movedAgain = c => seen[c.id] && (c.latest?.d || "") >= actCut;
+  const need = [...new Set([...voted, ...changed.filter(c => !byId.get(c.id)?.intro && !bills[c.id]?.intro && (!seen[c.id] || movedAgain(c))).map(c => c.id)])];
   for (const id of need) {
     if (fetched >= details || budgetLeft(HOST) < 20) break;
     try {
@@ -180,7 +183,6 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
     if (b && v.date > (b.latest?.d || "")) b.latest = { d: v.date, t: `${v.ch === "s" ? "Senate" : "House"}: ${v.q}. ${v.result}.` };
   }
   const introCut = new Date(Date.now() - KEEP_INTRO_DAYS * 864e5).toISOString().slice(0, 10);
-  const actCut = new Date(Date.now() - KEEP_ACTION_DAYS * 864e5).toISOString().slice(0, 10);
   const list = [...byId.values()]
     .filter(b => b.intro && (b.intro >= introCut || (b.latest?.d || "") >= actCut))
     .sort((a, b) => (b.intro || "").localeCompare(a.intro || "") || b.n - a.n)
@@ -192,6 +194,53 @@ export async function refreshNewBills(voteInfo, key, { budget = 1500, details = 
   const caughtUp = complete && need.length <= fetched;
   writeJSON("new_bills.json", { at: caughtUp ? stamp(started) : nb.at, bills: list, seen });
   writeJSON("bills.json", bills);
+  try { await refreshBillIndex(cong, key, changed); } catch (e) { log(`bill index failed: ${e.message}`); }
   log(`new bills: ${changed.length} changed since ${stamp(since)}, ${fetched} looked up, ${moved} tracked bills moved, ${list.length} kept${caughtUp ? "" : " (not caught up yet, next run continues)"}`);
 }
 const pick = b => ({ id: b.id, num: b.num, t: b.t, n: b.n, title: b.title, sponsor: b.sponsor, intro: b.intro, latest: b.latest, area: b.area, law: b.law });
+
+// ---------- Every bill in this Congress, for search ----------
+// A small list of every bill filed this Congress (number, title, latest action), so search finds
+// any bill, not only ones that are new, voted on, or became law. Rebuilt from scratch once a week
+// (about 80 requests); in between, bills that changed since the last check are updated in place.
+// Bills that have a Congress.gov summary on file also carry its opening lines, so a search like
+// "china cars" finds a bill titled "Connected Vehicle Security Act" whose summary names China.
+const INDEX_FULL_DAYS = 7;
+async function refreshBillIndex(cong, key, changed) {
+  const idx = readJSON("bill_index.json", { cong, full: null, rows: [] });
+  const rows = new Map((idx.cong === cong ? idx.rows : []).map(r => [r[0], r]));
+  const row = (id, title, latest) => {
+    const old = rows.get(id) || [];
+    const l = latest || (old[2] ? { d: old[2], t: old[3] } : null);
+    return [id, String(title || old[1] || "").slice(0, 240), l?.d || "", String(l?.t || "").slice(0, 90)];
+  };
+  let full = idx.cong === cong ? idx.full : null;
+  if (!full || Date.now() - new Date(full) > INDEX_FULL_DAYS * 864e5) {
+    const started = new Date();
+    let done = false;
+    try {
+      for (let offset = 0; offset < 40000; offset += 250) {
+        if (budgetLeft(HOST) < 10) break;
+        const r = await cg(`/bill/${cong}`, key, { sort: "updateDate desc", limit: 250, offset });
+        for (const b of r.bills || []) {
+          const id = `${String(b.type).toLowerCase()}${b.number}`;
+          if (split(id)) rows.set(id, row(id, b.title, b.latestAction ? { d: b.latestAction.actionDate, t: b.latestAction.text } : null));
+        }
+        if (!r.pagination?.next || !(r.bills || []).length) { done = true; break; }
+      }
+    } catch (e) {
+      if (!(e instanceof OutOfBudget)) log(`bill index: list stopped early: ${e.message}`);
+    }
+    if (done) full = started.toISOString();
+  }
+  for (const c of changed) rows.set(c.id, row(c.id, c.title, c.latest));
+  // Opening lines of the summary (skipping the first line, which repeats the title).
+  for (const r of rows.values()) {
+    const s = readJSON(`bills/${r[0]}.json`, null)?.summary || "";
+    const words = s.split("\n").slice(1).join(" ").replace(/\s+/g, " ").trim().slice(0, 220);
+    r.length = 4; if (words) r.push(words);
+  }
+  const list = [...rows.values()].sort((a, b) => b[2].localeCompare(a[2]) || a[0].localeCompare(b[0]));
+  writeJSON("bill_index.json", { cong, full, rows: list });
+  log(`bill index: ${list.length} bills${full ? "" : " (full list not finished yet, next run continues)"}`);
+}
